@@ -11,6 +11,17 @@ public sealed class IncidentHub(
     AuthService authService,
     PolicePresenceService policePresenceService) : Hub
 {
+    public override async Task OnConnectedAsync()
+    {
+        if (Context.User?.IsInRole(AppRoles.Support) == true)
+            await Groups.AddToGroupAsync(Context.ConnectionId, "support-reports");
+        if (Context.User?.IsInRole(AppRoles.User) == true)
+            await Groups.AddToGroupAsync(Context.ConnectionId, "incident-owner:" + authService.GetActorSnapshot(Context.User).Username);
+        else if (Context.User?.Identity?.IsAuthenticated == true)
+            await Groups.AddToGroupAsync(Context.ConnectionId, "incident-staff");
+        await base.OnConnectedAsync();
+    }
+
     public IReadOnlyCollection<PoliceLocationResponse> GetPoliceLocations()
     {
         return policePresenceService.GetActiveLocations();

@@ -18,6 +18,7 @@ var app = builder.Build();
 var demoOpenAccess = app.Configuration.GetValue("DemoOpenAccess", true);
 
 var authSettings = app.Services.GetRequiredService<AuthSettings>();
+PoliceBackend.Services.IncidentPhotoAccess.Configure(authSettings.SigningKey.Key);
 if (string.IsNullOrWhiteSpace(authSettings.GoogleClientId))
 {
     app.Logger.LogWarning("GOOGLE_CLIENT_ID is not set; Google login will be rejected.");
@@ -33,6 +34,15 @@ await app.Services.EnsureDatabaseReadyAsync();
 app.MapOpenApi();
 app.MapScalarApiReference();
 
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/uploads") && !PoliceBackend.Services.IncidentPhotoAccess.IsValid(context.Request))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+    await next();
+});
 app.UseStaticFiles();
 app.UseMiddleware<CorsPreflightMiddleware>();
 app.UseCors(CorsPolicyNames.OpenRealtime);

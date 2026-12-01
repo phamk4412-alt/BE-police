@@ -10,6 +10,9 @@ public static class SupportModule
     {
         var api = app.MapGroup("/api");
 
+        api.MapGet("/support/incidents", SupportController.GetIncidentsAsync)
+            .RequireAuthorization(AuthorizationPolicies.SupportOnly);
+
         api.MapGet("/support/dispatch", SupportController.GetDispatchBoardAsync)
             .RequireAuthorization(AuthorizationPolicies.SupportOnly);
 

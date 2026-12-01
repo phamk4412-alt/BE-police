@@ -31,6 +31,8 @@ public static class PoliceController
     }
 
     public static async Task<IResult> GetIncidentBoardAsync(
+        HttpContext context,
+        AuthService authService,
         IncidentDbContext dbContext,
         IncidentService incidentService,
         string? search,
@@ -42,6 +44,9 @@ public static class PoliceController
         string? sort,
         CancellationToken cancellationToken)
     {
+        if (context.User.IsInRole(AppRoles.User))
+            return Results.Ok(await incidentService.GetReportHistoryAsync(dbContext, authService.GetActorSnapshot(context.User), 100, cancellationToken));
+
         var incidents = await incidentService.GetIncidentsAsync(
             dbContext,
             new IncidentQueryParameters(search, status, source, district, from, to, sort),

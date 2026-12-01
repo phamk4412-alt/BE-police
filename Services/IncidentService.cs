@@ -202,7 +202,8 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
         IncidentRecord incident,
         CancellationToken cancellationToken = default)
     {
-        await hubContext.Clients.All.SendAsync("IncidentCreated", incident.ToResponse(), cancellationToken);
+        await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone).SendAsync("IncidentCreated", incident.ToResponse(), cancellationToken);
+        await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { incident.Id }, cancellationToken);
     }
 
     public bool CanUpdateIncidentStatus(string role, string status)
@@ -238,7 +239,8 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
 
         await dbContext.SaveChangesAsync(cancellationToken);
         var payload = incident.ToResponse();
-        await hubContext.Clients.All.SendAsync("IncidentUpdated", payload, cancellationToken);
+        await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone).SendAsync("IncidentUpdated", payload, cancellationToken);
+        await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { incident.Id }, cancellationToken);
 
         return new UpdateIncidentStatusResult("Da cap nhat trang thai.", payload);
     }
@@ -270,7 +272,8 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
             dbContext.Entry(incident).State = EntityState.Detached;
             
             // Send SignalR notification after successful database deletion
-            await hubContext.Clients.All.SendAsync("IncidentDeleted", new { id = incidentId }, cancellationToken);
+            await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone).SendAsync("IncidentDeleted", new { id = incidentId }, cancellationToken);
+            await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { id = incidentId }, cancellationToken);
 
             return payload;
         }
@@ -290,7 +293,7 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
 
         var incidents = await dbContext.Incidents
             .AsNoTracking()
-            .Where(item => item.ReporterName == actor.DisplayName)
+            .Where(item => item.ReporterPhone == actor.Username)
             .OrderByDescending(item => item.CreatedAt)
             .Take(take)
             .ToListAsync(cancellationToken);

@@ -196,11 +196,15 @@ public static class UserController
 
     public static async Task<IResult> GetIncidentByIdAsync(
         Guid id,
+        HttpContext context,
+        AuthService authService,
         IncidentDbContext dbContext,
         IncidentService incidentService,
         CancellationToken cancellationToken)
     {
         var incident = await incidentService.GetIncidentByIdAsync(dbContext, id, cancellationToken);
+        if (incident is not null && context.User.IsInRole(AppRoles.User) &&
+            incident.ReporterPhone != authService.GetActorSnapshot(context.User).Username) return Results.NotFound();
         return incident is null
             ? Results.NotFound(new { message = "Khong tim thay vu viec." })
             : Results.Ok(incident);

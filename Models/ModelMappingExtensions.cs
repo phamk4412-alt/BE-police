@@ -1,3 +1,6 @@
+using System.Text.Json;
+using PoliceBackend.Services;
+
 namespace PoliceBackend.Models;
 
 public static class ModelMappingExtensions
@@ -33,7 +36,7 @@ public static class ModelMappingExtensions
         incident.ReporterPhone,
         incident.LastUpdatedBy,
         incident.ImageUrls
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(IncidentPhotoAccess.Sign).ToArray(),
         incident.CreatedAt,
         incident.UpdatedAt);
 
@@ -48,8 +51,12 @@ public static class ModelMappingExtensions
         incident.ReporterName,
         incident.ReporterPhone,
         incident.ImageUrls
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-        incident.CreatedAt);
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(IncidentPhotoAccess.Sign).ToArray(),
+        incident.CreatedAt,
+        incident.District,
+        ReadCapture(incident).Address,
+        (ReadCapture(incident).Photos ?? []).Select(photo => photo with { Url = IncidentPhotoAccess.Sign(photo.Url) }).ToArray(),
+        incident.UpdatedAt);
 
     public static IncidentAnalysisResponse ToResponse(this IncidentAssessment assessment) => new(
         assessment.Category,
@@ -67,6 +74,13 @@ public static class ModelMappingExtensions
         auditLog.Detail,
         auditLog.IpAddress,
         auditLog.CreatedAt);
+
+    private sealed record CaptureData(string? Address, CapturePhoto[]? Photos);
+    private static CaptureData ReadCapture(IncidentRecord incident)
+    {
+        try { return JsonSerializer.Deserialize<CaptureData>(incident.CaptureMetadata ?? "{}", new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new(null, []); }
+        catch (JsonException) { return new(null, []); }
+    }
 
     private static string ToSupportStatus(string status) => status switch
     {

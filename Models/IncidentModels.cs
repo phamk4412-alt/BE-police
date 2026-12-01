@@ -83,7 +83,11 @@ public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("reporterName")] string ReporterName,
     [property: JsonPropertyName("phone")] string Phone,
     [property: JsonPropertyName("imageUrls")] IReadOnlyCollection<string> ImageUrls,
-    [property: JsonPropertyName("createdAt")] DateTimeOffset CreatedAt);
+    [property: JsonPropertyName("createdAt")] DateTimeOffset CreatedAt,
+    [property: JsonPropertyName("location")] string Location,
+    [property: JsonPropertyName("address")] string? Address,
+    [property: JsonPropertyName("photos")] IReadOnlyCollection<CapturePhoto> Photos,
+    [property: JsonPropertyName("updatedAt")] DateTimeOffset UpdatedAt);
 
 public sealed record SupportIncidentStatusUpdateRequest(
     [property: JsonPropertyName("status")] string Status);
