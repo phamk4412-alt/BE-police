@@ -5,6 +5,10 @@ namespace PoliceBackend.Models;
 public sealed class IncidentRecord
 {
     public Guid Id { get; set; }
+    public Guid? AcceptedPoliceId { get; set; }
+    public string? AcceptedPoliceName { get; set; }
+    public string? AcceptedPoliceUsername { get; set; }
+    public DateTimeOffset? PoliceAcceptedAt { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
     public string Category { get; set; } = "Chua xac dinh";
@@ -70,7 +74,10 @@ public sealed record IncidentResponse(
     string LastUpdatedBy,
     IReadOnlyCollection<string> ImageUrls,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? Address = null,
+    IReadOnlyCollection<CapturePhoto>? Photos = null,
+    PoliceAcceptanceResponse? PoliceAcceptance = null);
 
 public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("id")] Guid Id,
@@ -87,7 +94,10 @@ public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("location")] string Location,
     [property: JsonPropertyName("address")] string? Address,
     [property: JsonPropertyName("photos")] IReadOnlyCollection<CapturePhoto> Photos,
-    [property: JsonPropertyName("updatedAt")] DateTimeOffset UpdatedAt);
+    [property: JsonPropertyName("updatedAt")] DateTimeOffset UpdatedAt,
+    [property: JsonPropertyName("policeAcceptance")] PoliceAcceptanceResponse? PoliceAcceptance = null);
+
+public sealed record PoliceAcceptanceResponse(Guid PoliceId, string Name, string Username, DateTimeOffset? AcceptedAt, string Status = "accepted");
 
 public sealed record SupportIncidentStatusUpdateRequest(
     [property: JsonPropertyName("status")] string Status);

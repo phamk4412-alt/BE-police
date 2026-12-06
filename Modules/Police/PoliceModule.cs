@@ -31,6 +31,9 @@ public static class PoliceModule
         api.MapGet("/police/cases", PoliceController.GetIncidentBoardAsync)
             .RequireAuthorization(AuthorizationPolicies.PoliceOnly);
 
+        api.MapPost("/police/cases/{id:guid}/accept", PoliceAcceptanceController.AcceptAsync)
+            .RequireAuthorization(AuthorizationPolicies.PoliceOnly);
+
         api.MapPatch("/police/cases/{id:guid}/status", PoliceController.UpdateIncidentStatusAsync)
             .RequireAuthorization(AuthorizationPolicies.PoliceOnly);
 

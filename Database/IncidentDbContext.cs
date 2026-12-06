@@ -16,6 +16,8 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
         var incident = modelBuilder.Entity<IncidentRecord>();
         incident.ToTable("Incidents");
         incident.HasKey(item => item.Id);
+        incident.Property(item => item.AcceptedPoliceName).HasMaxLength(160);
+        incident.Property(item => item.AcceptedPoliceUsername).HasMaxLength(254);
 
         incident.Property(item => item.Title)
             .HasMaxLength(160)

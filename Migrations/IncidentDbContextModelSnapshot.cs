@@ -38,6 +38,10 @@ partial class IncidentDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("PoliceBackend.Models.IncidentRecord", b =>
         {
+            b.Property<Guid?>("AcceptedPoliceId").HasColumnType("uniqueidentifier");
+            b.Property<string>("AcceptedPoliceName").HasMaxLength(160).HasColumnType("nvarchar(160)");
+            b.Property<string>("AcceptedPoliceUsername").HasMaxLength(254).HasColumnType("nvarchar(254)");
+            b.Property<DateTimeOffset?>("PoliceAcceptedAt").HasColumnType("datetimeoffset");
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
             b.Property<string>("Category").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
             b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");

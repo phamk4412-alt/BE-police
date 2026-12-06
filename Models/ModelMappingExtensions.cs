@@ -38,7 +38,10 @@ public static class ModelMappingExtensions
         incident.ImageUrls
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(IncidentPhotoAccess.Sign).ToArray(),
         incident.CreatedAt,
-        incident.UpdatedAt);
+        incident.UpdatedAt,
+        ReadCapture(incident).Address,
+        (ReadCapture(incident).Photos ?? []).Select(photo => photo with { Url = IncidentPhotoAccess.Sign(photo.Url) }).ToArray(),
+        incident.ToPoliceAcceptance());
 
     public static SupportIncidentResponse ToSupportResponse(this IncidentRecord incident) => new(
         incident.Id,
@@ -56,7 +59,8 @@ public static class ModelMappingExtensions
         incident.District,
         ReadCapture(incident).Address,
         (ReadCapture(incident).Photos ?? []).Select(photo => photo with { Url = IncidentPhotoAccess.Sign(photo.Url) }).ToArray(),
-        incident.UpdatedAt);
+        incident.UpdatedAt,
+        incident.ToPoliceAcceptance());
 
     public static IncidentAnalysisResponse ToResponse(this IncidentAssessment assessment) => new(
         assessment.Category,
@@ -74,6 +78,9 @@ public static class ModelMappingExtensions
         auditLog.Detail,
         auditLog.IpAddress,
         auditLog.CreatedAt);
+
+    public static PoliceAcceptanceResponse? ToPoliceAcceptance(this IncidentRecord incident) =>
+        incident.AcceptedPoliceId is Guid policeId ? new(policeId, incident.AcceptedPoliceName ?? "", incident.AcceptedPoliceUsername ?? "", incident.PoliceAcceptedAt) : null;
 
     private sealed record CaptureData(string? Address, CapturePhoto[]? Photos);
     private static CaptureData ReadCapture(IncidentRecord incident)
