@@ -52,6 +52,10 @@ public static class PoliceController
             new IncidentQueryParameters(search, status, source, district, from, to, sort),
             cancellationToken);
 
+        // Canh bao camera IoT chi den Canh sat sau khi Ho tro goi xac nhan va chuyen sang.
+        if (context.User.IsInRole(AppRoles.Police))
+            return Results.Ok(incidents.Where(item => item.Source != IotController.SourcePending).ToArray());
+
         return Results.Ok(incidents);
     }
 

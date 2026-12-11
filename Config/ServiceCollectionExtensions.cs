@@ -214,6 +214,8 @@ public static class ServiceCollectionExtensions
             client.Timeout = TimeSpan.FromSeconds(lmStudioSettings.TimeoutSeconds);
         });
         services.AddScoped<AssistantService>();
+        services.AddScoped<IotDangerAnalyzer>();
+        services.AddSingleton(_ => new IotEventTracker(TimeProvider.System));
         services.AddSingleton<IdentityVerificationSessionService>();
         services.AddSingleton<GoogleAuthService>();
         services.AddSingleton<AuthTokenService>();

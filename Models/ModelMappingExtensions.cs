@@ -43,7 +43,9 @@ public static class ModelMappingExtensions
         (ReadCapture(incident).Photos ?? []).Select(photo => photo with { Url = IncidentPhotoAccess.Sign(photo.Url) }).ToArray(),
         incident.ToPoliceAcceptance());
 
-    public static SupportIncidentResponse ToSupportResponse(this IncidentRecord incident) => new(
+    public static SupportIncidentResponse ToSupportResponse(
+        this IncidentRecord incident,
+        IReadOnlyCollection<IotCallAttemptRecord>? callAttempts = null) => new(
         incident.Id,
         incident.Title,
         incident.Detail,
@@ -60,7 +62,20 @@ public static class ModelMappingExtensions
         ReadCapture(incident).Address,
         (ReadCapture(incident).Photos ?? []).Select(photo => photo with { Url = IncidentPhotoAccess.Sign(photo.Url) }).ToArray(),
         incident.UpdatedAt,
-        incident.ToPoliceAcceptance());
+        incident.ToPoliceAcceptance(),
+        incident.Source,
+        ToIotAlert(incident, callAttempts));
+
+    private static IotAlertResponse? ToIotAlert(IncidentRecord incident, IReadOnlyCollection<IotCallAttemptRecord>? callAttempts)
+    {
+        var iot = ReadCapture(incident).Iot;
+        if (iot is null) return null;
+        return new IotAlertResponse(iot.DeviceId, iot.DeviceName, iot.ContactName, iot.ContactPhone, iot.AiSummary, iot.AiAvailable,
+            IotCallOutcomes.MaxAttempts,
+            (callAttempts ?? []).OrderBy(item => item.CreatedAt)
+                .Select(item => new IotCallAttemptResponse(item.Id, item.Outcome, item.Note, item.SupportName, item.CreatedAt))
+                .ToArray());
+    }
 
     public static IncidentAnalysisResponse ToResponse(this IncidentAssessment assessment) => new(
         assessment.Category,
@@ -82,7 +97,7 @@ public static class ModelMappingExtensions
     public static PoliceAcceptanceResponse? ToPoliceAcceptance(this IncidentRecord incident) =>
         incident.AcceptedPoliceId is Guid policeId ? new(policeId, incident.AcceptedPoliceName ?? "", incident.AcceptedPoliceUsername ?? "", incident.PoliceAcceptedAt) : null;
 
-    private sealed record CaptureData(string? Address, CapturePhoto[]? Photos);
+    private sealed record CaptureData(string? Address, CapturePhoto[]? Photos, IotCaptureInfo? Iot = null);
     private static CaptureData ReadCapture(IncidentRecord incident)
     {
         try { return JsonSerializer.Deserialize<CaptureData>(incident.CaptureMetadata ?? "{}", new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new(null, []); }
@@ -92,6 +107,7 @@ public static class ModelMappingExtensions
     private static string ToSupportStatus(string status) => status switch
     {
         "Moi tiep nhan" => "new",
+        "Cho xac nhan" => "verifying",
         "Da xu ly" => "done",
         _ => "processing"
     };

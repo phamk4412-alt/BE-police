@@ -10,6 +10,8 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
     public DbSet<NewsRecord> News => Set<NewsRecord>();
     public DbSet<AccountProfileRecord> AccountProfiles => Set<AccountProfileRecord>();
     public DbSet<ChatMessageRecord> ChatMessages => Set<ChatMessageRecord>();
+    public DbSet<IotDeviceRecord> IotDevices => Set<IotDeviceRecord>();
+    public DbSet<IotCallAttemptRecord> IotCallAttempts => Set<IotCallAttemptRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -211,6 +213,25 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
         accountProfile.HasIndex(item => item.Email);
         accountProfile.HasIndex(item => item.Role);
         accountProfile.HasIndex(item => item.DiditApproved);
+
+        var iotDevice = modelBuilder.Entity<IotDeviceRecord>();
+        iotDevice.ToTable("IotDevices");
+        iotDevice.HasKey(item => item.Id);
+        iotDevice.Property(item => item.Name).HasMaxLength(120).IsRequired();
+        iotDevice.Property(item => item.KeyHash).HasMaxLength(64).IsRequired();
+        iotDevice.Property(item => item.Address).HasMaxLength(500).IsRequired();
+        iotDevice.Property(item => item.ContactName).HasMaxLength(120).IsRequired();
+        iotDevice.Property(item => item.ContactPhone).HasMaxLength(32).IsRequired();
+        iotDevice.Property(item => item.LastResult).HasMaxLength(500);
+        iotDevice.HasIndex(item => item.KeyHash).IsUnique();
+
+        var iotCall = modelBuilder.Entity<IotCallAttemptRecord>();
+        iotCall.ToTable("IotCallAttempts");
+        iotCall.HasKey(item => item.Id);
+        iotCall.Property(item => item.Outcome).HasMaxLength(16).IsRequired();
+        iotCall.Property(item => item.Note).HasMaxLength(500).IsRequired();
+        iotCall.Property(item => item.SupportName).HasMaxLength(160).IsRequired();
+        iotCall.HasIndex(item => new { item.IncidentId, item.CreatedAt });
 
     }
 }

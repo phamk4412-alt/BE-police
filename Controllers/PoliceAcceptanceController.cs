@@ -16,6 +16,8 @@ public static class PoliceAcceptanceController
         // Identity is read from the authenticated account, never from a posted name/ID.
         var account = await db.AccountProfiles.AsNoTracking().SingleOrDefaultAsync(a => a.Id == accountId, ct);
         if (account is null) return Results.Unauthorized();
+        if (await db.Incidents.AnyAsync(i => i.Id == id && i.Source == IotController.SourcePending, ct))
+            return Results.NotFound(new { message = "Không tìm thấy báo cáo." });
         var won = await PoliceAcceptanceService.TryAcceptAsync(db, id, account.Id, account.DisplayName, account.Email, DateTimeOffset.UtcNow, ct);
         var incident = await db.Incidents.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
         if (incident is null) return Results.NotFound(new { message = "Không tìm thấy báo cáo." });

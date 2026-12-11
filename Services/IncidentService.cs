@@ -51,8 +51,16 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
             .ApplySort("created_desc")
             .ToListAsync(cancellationToken);
 
+        var iotIds = incidents.Where(item => item.Source.StartsWith("iot")).Select(item => item.Id).ToArray();
+        var attempts = iotIds.Length == 0
+            ? []
+            : await dbContext.IotCallAttempts.AsNoTracking()
+                .Where(item => iotIds.Contains(item.IncidentId))
+                .ToListAsync(cancellationToken);
+        var attemptsByIncident = attempts.ToLookup(item => item.IncidentId);
+
         return incidents
-            .Select(item => item.ToSupportResponse())
+            .Select(item => item.ToSupportResponse(attemptsByIncident[item.Id].ToArray()))
             .ToArray();
     }
 
@@ -70,7 +78,10 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
             return null;
         }
 
-        return incident.ToSupportResponse();
+        var attempts = await dbContext.IotCallAttempts.AsNoTracking()
+            .Where(item => item.IncidentId == incidentId)
+            .ToListAsync(cancellationToken);
+        return incident.ToSupportResponse(attempts);
     }
 
     public async Task<IncidentResponse?> GetIncidentByIdAsync(
@@ -330,6 +341,7 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
     {
         var incidents = await dbContext.Incidents
             .AsNoTracking()
+            .Where(item => item.Source != "iot")
             .OrderByDescending(item => item.CreatedAt)
             .ToListAsync(cancellationToken);
 
