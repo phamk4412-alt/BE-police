@@ -103,7 +103,9 @@ public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("address")] string? Address,
     [property: JsonPropertyName("photos")] IReadOnlyCollection<CapturePhoto> Photos,
     [property: JsonPropertyName("updatedAt")] DateTimeOffset UpdatedAt,
-    [property: JsonPropertyName("policeAcceptance")] PoliceAcceptanceResponse? PoliceAcceptance = null);
+    [property: JsonPropertyName("policeAcceptance")] PoliceAcceptanceResponse? PoliceAcceptance = null,
+    [property: JsonPropertyName("source")] string? Source = null,
+    [property: JsonPropertyName("iot")] IotAlertResponse? Iot = null);
 
 public sealed record PoliceAcceptanceResponse(Guid PoliceId, string Name, string Username, DateTimeOffset? AcceptedAt, string Status = "accepted");
 

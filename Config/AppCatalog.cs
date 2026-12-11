@@ -36,6 +36,8 @@ public static class CorsPolicyNames
 
 public static class IncidentStatuses
 {
+    // Canh bao tu camera IoT dang cho Ho tro goi dien xac nhan; Canh sat chua thay.
+    public const string ChoXacNhan = "Cho xac nhan";
     public const string MoiTiepNhan = "Moi tiep nhan";
     public const string DaTiepNhan = "Da tiep nhan";
     public const string DangXacMinh = "Dang xac minh";
@@ -62,6 +64,9 @@ public static class AuditActions
     public const string UpdateIncidentStatus = "incident.status.update";
     public const string UpdateIncidentDenied = "incident.status.denied";
     public const string ExportIncidents = "incident.export";
+    public const string IotAlert = "iot.alert";
+    public const string IotCallAttempt = "iot.call";
+    public const string IotDeviceChange = "iot.device";
 }
 
 public static class AuditEntities
