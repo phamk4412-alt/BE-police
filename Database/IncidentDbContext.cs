@@ -5,6 +5,7 @@ namespace PoliceBackend.Database;
 
 public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> options) : DbContext(options)
 {
+    public DbSet<IncidentReviewRecord> IncidentReviews => Set<IncidentReviewRecord>();
     public DbSet<IncidentRecord> Incidents => Set<IncidentRecord>();
     public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
     public DbSet<NewsRecord> News => Set<NewsRecord>();
@@ -16,6 +17,19 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
         var incident = modelBuilder.Entity<IncidentRecord>();
         incident.ToTable("Incidents");
         incident.HasKey(item => item.Id);
+        incident.Property(i => i.PublicReviewStatus).HasMaxLength(20).IsRequired();
+        incident.Property(i => i.PublicationVersion).IsConcurrencyToken();
+        incident.Property(i => i.PublicDescription).HasMaxLength(1000);
+        incident.Property(i => i.ReviewedByName).HasMaxLength(160);
+        incident.Property(i => i.ReviewReason).HasMaxLength(1000);
+        var review = modelBuilder.Entity<IncidentReviewRecord>();
+        review.ToTable("IncidentReviews");
+        review.HasKey(i => i.Id);
+        review.Property(i => i.Decision).HasMaxLength(20).IsRequired();
+        review.Property(i => i.ReviewerName).HasMaxLength(160).IsRequired();
+        review.Property(i => i.PublicDescription).HasMaxLength(1000);
+        review.Property(i => i.Reason).HasMaxLength(1000);
+        review.HasIndex(i => new { i.IncidentId, i.Version }).IsUnique();
         incident.Property(item => item.AcceptedPoliceName).HasMaxLength(160);
         incident.Property(item => item.AcceptedPoliceUsername).HasMaxLength(254);
 

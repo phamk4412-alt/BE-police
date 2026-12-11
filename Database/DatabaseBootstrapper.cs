@@ -24,6 +24,8 @@ public static class DatabaseBootstrapper
         await EnsureIncidentSchemaAsync(dbContext, configuration);
         if (dbContext.Database.IsSqlServer()) await dbContext.Database.ExecuteSqlRawAsync(PoliceAcceptanceSchema.SqlServer);
         else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(PoliceAcceptanceSchema.Postgres);
+        if (dbContext.Database.IsSqlServer()) await dbContext.Database.ExecuteSqlRawAsync(IncidentReviewSchema.SqlServer);
+        else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(IncidentReviewSchema.Postgres);
         await EnsureAccountProfileSchemaAsync(dbContext, configuration);
         await EnsureChatMessageSchemaAsync(dbContext, configuration);
     }

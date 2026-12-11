@@ -16,6 +16,19 @@ partial class IncidentDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("ProductVersion", "9.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
+        modelBuilder.Entity("PoliceBackend.Models.IncidentReviewRecord", b =>
+        {
+            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+            b.Property<Guid>("IncidentId").HasColumnType("uniqueidentifier");
+            b.Property<Guid>("Version").HasColumnType("uniqueidentifier");
+            b.Property<string>("Decision").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            b.Property<Guid>("ReviewerId").HasColumnType("uniqueidentifier");
+            b.Property<string>("ReviewerName").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+            b.Property<DateTimeOffset>("ReviewedAt").HasColumnType("datetimeoffset");
+            b.Property<string>("PublicDescription").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+            b.Property<string>("Reason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+            b.HasKey("Id"); b.HasIndex("IncidentId", "Version").IsUnique(); b.ToTable("IncidentReviews");
+        });
         modelBuilder.Entity("PoliceBackend.Models.AuditLogRecord", b =>
         {
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
@@ -38,6 +51,14 @@ partial class IncidentDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("PoliceBackend.Models.IncidentRecord", b =>
         {
+            b.Property<DateTimeOffset?>("CompletedAt").HasColumnType("datetimeoffset");
+            b.Property<string>("PublicReviewStatus").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            b.Property<Guid>("PublicationVersion").IsConcurrencyToken().HasColumnType("uniqueidentifier");
+            b.Property<string>("PublicDescription").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+            b.Property<Guid?>("ReviewedById").HasColumnType("uniqueidentifier");
+            b.Property<string>("ReviewedByName").HasMaxLength(160).HasColumnType("nvarchar(160)");
+            b.Property<DateTimeOffset?>("ReviewedAt").HasColumnType("datetimeoffset");
+            b.Property<string>("ReviewReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
             b.Property<Guid?>("AcceptedPoliceId").HasColumnType("uniqueidentifier");
             b.Property<string>("AcceptedPoliceName").HasMaxLength(160).HasColumnType("nvarchar(160)");
             b.Property<string>("AcceptedPoliceUsername").HasMaxLength(254).HasColumnType("nvarchar(254)");

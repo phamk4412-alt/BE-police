@@ -5,6 +5,14 @@ namespace PoliceBackend.Models;
 public sealed class IncidentRecord
 {
     public Guid Id { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public string PublicReviewStatus { get; set; } = "pending";
+    public Guid PublicationVersion { get; set; }
+    public string? PublicDescription { get; set; }
+    public Guid? ReviewedById { get; set; }
+    public string? ReviewedByName { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewReason { get; set; }
     public Guid? AcceptedPoliceId { get; set; }
     public string? AcceptedPoliceName { get; set; }
     public string? AcceptedPoliceUsername { get; set; }

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using PoliceBackend.Config;
 using PoliceBackend.Database;
 using PoliceBackend.Models;
@@ -56,13 +57,15 @@ public static class SupportController
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        var result = await incidentService.UpdateIncidentStatusAsync(
-            dbContext,
-            hubContext,
-            id,
-            new UpdateIncidentStatusRequest(request.Status),
-            actor,
-            cancellationToken);
+        UpdateIncidentStatusResult? result;
+        try
+        {
+            result = await incidentService.UpdateIncidentStatusAsync(dbContext, hubContext, id, new UpdateIncidentStatusRequest(request.Status), actor, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.Conflict(new { message = "Hồ sơ đã thay đổi. Hãy tải lại trước khi cập nhật trạng thái." });
+        }
 
         if (result is null)
         {

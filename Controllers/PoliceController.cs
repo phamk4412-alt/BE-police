@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.Mvc;
 using PoliceBackend.Config;
@@ -88,13 +89,15 @@ public static class PoliceController
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        var result = await incidentService.UpdateIncidentStatusAsync(
-            dbContext,
-            hubContext,
-            id,
-            request,
-            actor,
-            cancellationToken);
+        UpdateIncidentStatusResult? result;
+        try
+        {
+            result = await incidentService.UpdateIncidentStatusAsync(dbContext, hubContext, id, request, actor, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.Conflict(new { message = "Hồ sơ đã thay đổi. Hãy tải lại trước khi cập nhật trạng thái." });
+        }
 
         if (result is null)
         {

@@ -204,6 +204,7 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
     {
         await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone).SendAsync("IncidentCreated", incident.ToResponse(), cancellationToken);
         await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { incident.Id }, cancellationToken);
+        await hubContext.Clients.All.SendAsync("PublicIncidentsChanged", cancellationToken);
     }
 
     public bool CanUpdateIncidentStatus(string role, string status)
@@ -233,7 +234,7 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
             return null;
         }
 
-        incident.Status = NormalizeStatus(request.Status);
+        IncidentReviewService.ApplyProcessingTransition(incident, NormalizeStatus(request.Status), DateTimeOffset.UtcNow);
         incident.LastUpdatedBy = actor.DisplayName;
         incident.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -241,6 +242,7 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
         var payload = incident.ToResponse();
         await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone).SendAsync("IncidentUpdated", payload, cancellationToken);
         await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { incident.Id }, cancellationToken);
+        await hubContext.Clients.All.SendAsync("PublicIncidentsChanged", cancellationToken);
 
         return new UpdateIncidentStatusResult("Da cap nhat trang thai.", payload);
     }
@@ -274,6 +276,7 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
             // Send SignalR notification after successful database deletion
             await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone).SendAsync("IncidentDeleted", new { id = incidentId }, cancellationToken);
             await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { id = incidentId }, cancellationToken);
+            await hubContext.Clients.All.SendAsync("PublicIncidentsChanged", cancellationToken);
 
             return payload;
         }

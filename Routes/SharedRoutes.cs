@@ -8,6 +8,7 @@ public static class SharedRoutes
     public static IEndpointRouteBuilder MapSharedRoutes(this IEndpointRouteBuilder app)
     {
         app.MapGet("/", SystemController.GetRoot);
+        app.MapGet("/api/public/incidents", IncidentReviewController.PublicAsync).RequireAuthorization();
         app.MapGet("/api/health", SystemController.GetHealth);
 
         app.MapPost("/api/auth/google", AuthController.LoginWithGoogleAsync);
