@@ -26,6 +26,8 @@ public static class DatabaseBootstrapper
         else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(PoliceAcceptanceSchema.Postgres);
         await EnsureAccountProfileSchemaAsync(dbContext, configuration);
         await EnsureChatMessageSchemaAsync(dbContext, configuration);
+        if (dbContext.Database.IsSqlServer()) await dbContext.Database.ExecuteSqlRawAsync(IotSchema.SqlServer);
+        else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(IotSchema.Postgres);
     }
 
     private static async Task EnsureChatMessageSchemaAsync(IncidentDbContext dbContext, IConfiguration configuration)
