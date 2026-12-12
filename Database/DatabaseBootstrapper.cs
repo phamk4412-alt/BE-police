@@ -28,8 +28,61 @@ public static class DatabaseBootstrapper
         else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(IncidentReviewSchema.Postgres);
         await EnsureAccountProfileSchemaAsync(dbContext, configuration);
         await EnsureChatMessageSchemaAsync(dbContext, configuration);
+        await EnsureAuditLogSchemaAsync(dbContext);
         if (dbContext.Database.IsSqlServer()) await dbContext.Database.ExecuteSqlRawAsync(IotSchema.SqlServer);
         else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(IotSchema.Postgres);
+    }
+
+    private static async Task EnsureAuditLogSchemaAsync(IncidentDbContext dbContext)
+    {
+        if (dbContext.Database.IsSqlServer())
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""
+IF OBJECT_ID(N'[AuditLogs]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [AuditLogs] (
+        [Id] uniqueidentifier NOT NULL,
+        [Action] nvarchar(80) NOT NULL,
+        [EntityType] nvarchar(80) NOT NULL,
+        [EntityId] nvarchar(120) NOT NULL,
+        [ActorUsername] nvarchar(120) NOT NULL,
+        [ActorDisplayName] nvarchar(160) NOT NULL,
+        [ActorRole] nvarchar(32) NOT NULL,
+        [Summary] nvarchar(280) NOT NULL,
+        [Detail] nvarchar(2000) NOT NULL,
+        [IpAddress] nvarchar(64) NOT NULL,
+        [CreatedAt] datetimeoffset NOT NULL,
+        CONSTRAINT [PK_AuditLogs] PRIMARY KEY ([Id])
+    );
+    CREATE INDEX [IX_AuditLogs_CreatedAt] ON [AuditLogs] ([CreatedAt]);
+    CREATE INDEX [IX_AuditLogs_Action] ON [AuditLogs] ([Action]);
+    CREATE INDEX [IX_AuditLogs_ActorRole] ON [AuditLogs] ([ActorRole]);
+END;
+""");
+        }
+        else if (dbContext.Database.IsNpgsql())
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE TABLE IF NOT EXISTS "AuditLogs" (
+    "Id" uuid NOT NULL,
+    "Action" character varying(80) NOT NULL,
+    "EntityType" character varying(80) NOT NULL,
+    "EntityId" character varying(120) NOT NULL,
+    "ActorUsername" character varying(120) NOT NULL,
+    "ActorDisplayName" character varying(160) NOT NULL,
+    "ActorRole" character varying(32) NOT NULL,
+    "Summary" character varying(280) NOT NULL,
+    "Detail" character varying(2000) NOT NULL,
+    "IpAddress" character varying(64) NOT NULL,
+    "CreatedAt" timestamp with time zone NOT NULL,
+    CONSTRAINT "PK_AuditLogs" PRIMARY KEY ("Id")
+);
+
+CREATE INDEX IF NOT EXISTS "IX_AuditLogs_CreatedAt" ON "AuditLogs" ("CreatedAt");
+CREATE INDEX IF NOT EXISTS "IX_AuditLogs_Action" ON "AuditLogs" ("Action");
+CREATE INDEX IF NOT EXISTS "IX_AuditLogs_ActorRole" ON "AuditLogs" ("ActorRole");
+""");
+        }
     }
 
     private static async Task EnsureChatMessageSchemaAsync(IncidentDbContext dbContext, IConfiguration configuration)

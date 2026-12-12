@@ -12,6 +12,11 @@ public partial class CleanupUnusedTables : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        if (ActiveProvider != "Microsoft.EntityFrameworkCore.SqlServer")
+        {
+            return;
+        }
+
         migrationBuilder.Sql("""
 IF OBJECT_ID(N'[dbo].[Accounts]', N'U') IS NOT NULL
 BEGIN
