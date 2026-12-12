@@ -13,6 +13,39 @@ public partial class AddNewsAndNationalEvents : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        if (ActiveProvider == "Npgsql.EntityFrameworkCore.PostgreSQL")
+        {
+            migrationBuilder.Sql("""
+CREATE TABLE IF NOT EXISTS "News" (
+    "Id" uuid NOT NULL,
+    "Title" character varying(300) NOT NULL,
+    "Summary" character varying(1000) NOT NULL,
+    "Content" text NOT NULL,
+    "ThumbnailUrl" character varying(1000) NOT NULL,
+    "Category" character varying(100) NOT NULL,
+    "IsFeatured" boolean NOT NULL,
+    "FeaturedOrder" integer NULL,
+    "Status" character varying(50) NOT NULL,
+    "PublishedAt" timestamp with time zone NULL,
+    "CreatedAt" timestamp with time zone NOT NULL,
+    "UpdatedAt" timestamp with time zone NOT NULL,
+    "CreatedBy" character varying(100) NOT NULL,
+    "UpdatedBy" character varying(100) NOT NULL,
+    CONSTRAINT "PK_News" PRIMARY KEY ("Id"),
+    CONSTRAINT "CK_News_FeaturedOrder" CHECK (("IsFeatured" = false AND "FeaturedOrder" IS NULL) OR ("IsFeatured" = true AND "FeaturedOrder" BETWEEN 1 AND 4)),
+    CONSTRAINT "CK_News_Status" CHECK ("Status" IN ('draft', 'published', 'hidden'))
+);
+
+CREATE INDEX IF NOT EXISTS "IX_News_Category" ON "News" ("Category");
+CREATE INDEX IF NOT EXISTS "IX_News_FeaturedOrder" ON "News" ("FeaturedOrder");
+CREATE INDEX IF NOT EXISTS "IX_News_IsFeatured" ON "News" ("IsFeatured");
+CREATE INDEX IF NOT EXISTS "IX_News_PublishedAt" ON "News" ("PublishedAt");
+CREATE INDEX IF NOT EXISTS "IX_News_Status" ON "News" ("Status");
+CREATE UNIQUE INDEX IF NOT EXISTS "UX_News_FeaturedOrder_Active" ON "News" ("FeaturedOrder") WHERE "IsFeatured" = true AND "FeaturedOrder" IS NOT NULL;
+""");
+            return;
+        }
+
         migrationBuilder.CreateTable(
             name: "NationalEvents",
             columns: table => new

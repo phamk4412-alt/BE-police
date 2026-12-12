@@ -38,10 +38,10 @@ IF COL_LENGTH(N'[Incidents]', N'InternalNote') IS NOT NULL
             migrationBuilder.Sql("""
 DROP INDEX IF EXISTS "IX_Incidents_Level";
 
-ALTER TABLE "Incidents" DROP COLUMN IF EXISTS "Level";
-ALTER TABLE "Incidents" DROP COLUMN IF EXISTS "UrgencyScore";
-ALTER TABLE "Incidents" DROP COLUMN IF EXISTS "ClassificationReason";
-ALTER TABLE "Incidents" DROP COLUMN IF EXISTS "InternalNote";
+ALTER TABLE IF EXISTS "Incidents" DROP COLUMN IF EXISTS "Level";
+ALTER TABLE IF EXISTS "Incidents" DROP COLUMN IF EXISTS "UrgencyScore";
+ALTER TABLE IF EXISTS "Incidents" DROP COLUMN IF EXISTS "ClassificationReason";
+ALTER TABLE IF EXISTS "Incidents" DROP COLUMN IF EXISTS "InternalNote";
 """);
         }
     }
