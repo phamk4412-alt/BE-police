@@ -218,6 +218,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(_ => new IotEventTracker(TimeProvider.System));
         services.AddSingleton<IdentityVerificationSessionService>();
         services.AddSingleton<GoogleAuthService>();
+        services.AddSingleton<AppleAuthService>();
         services.AddSingleton<AuthTokenService>();
         services.AddSingleton<PasswordService>();
         services.AddScoped<AuthService>();
