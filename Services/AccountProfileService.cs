@@ -312,6 +312,11 @@ public sealed class AccountProfileService
             return false;
         }
 
+        // The assistant chat history belongs to the account, so it goes with it.
+        var chatMessages = await dbContext.ChatMessages
+            .Where(item => item.AccountId == accountId)
+            .ToListAsync(cancellationToken);
+        dbContext.ChatMessages.RemoveRange(chatMessages);
         dbContext.AccountProfiles.Remove(profile);
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
