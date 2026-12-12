@@ -20,4 +20,8 @@ RUN dotnet publish "./PoliceBackend.csproj" -c $BUILD_CONFIGURATION -o /app/publ
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+# Thu muc luu anh bao cao phai ghi duoc boi user chay app (khong phai root)
+USER root
+RUN mkdir -p /app/wwwroot/uploads && chown -R $APP_UID /app/wwwroot
+USER $APP_UID
 ENTRYPOINT ["dotnet", "PoliceBackend.dll"]
