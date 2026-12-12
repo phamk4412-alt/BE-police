@@ -69,10 +69,22 @@ public static class IotController
         else if (assessment.Dangerous || !assessment.AiAvailable)
         {
             // Lan 2 van nguy hiem, hoac AI khong chay duoc: bao Ho tro de nguoi that kiem tra.
-            var incident = await CreateAlertAsync(
-                device, firstLook, jpeg, assessment, environment, dbContext, auditService, context, cancellationToken);
-            device.LastResult = Truncate("Đã báo Hỗ trợ: " + assessment.Summary, 500);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            IncidentRecord incident;
+            try
+            {
+                incident = await CreateAlertAsync(
+                    device, firstLook, jpeg, assessment, environment, dbContext, auditService, context, cancellationToken);
+                device.LastResult = Truncate("Đã báo Hỗ trợ: " + assessment.Summary, 500);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                context.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("IotController").LogError(error, "Cannot create IoT alert.");
+                var detail = error.GetBaseException();
+                return Results.Json(new { message = $"Không tạo được cảnh báo: {detail.GetType().Name}: {detail.Message}" },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
             await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { incident.Id }, cancellationToken);
             await hubContext.Clients.Group("support-reports").SendAsync("IotAlertCreated", new { incident.Id, device = device.Name }, cancellationToken);
             return Results.Ok(new IotMotionResult("alerted", assessment.Dangerous, assessment.Summary, IncidentId: incident.Id));
@@ -101,15 +113,24 @@ public static class IotController
         var now = DateTimeOffset.UtcNow;
         var images = firstLook is null ? new[] { jpeg } : new[] { firstLook.Jpeg, jpeg };
         var uploadRoot = Path.Combine(environment.ContentRootPath, "wwwroot", "uploads");
-        Directory.CreateDirectory(uploadRoot);
         var photos = new List<CapturePhoto>();
-        for (var index = 0; index < images.Length; index++)
+        try
         {
-            var fileName = $"{Guid.NewGuid():N}.jpg";
-            await File.WriteAllBytesAsync(Path.Combine(uploadRoot, fileName), images[index], cancellationToken);
-            var takenAt = index == 0 && firstLook is not null ? firstLook.CreatedAt : now;
-            photos.Add(new CapturePhoto($"/uploads/{fileName}", takenAt.ToString("O"), "iot_camera",
-                device.Latitude, device.Longitude, "iot_device"));
+            Directory.CreateDirectory(uploadRoot);
+            for (var index = 0; index < images.Length; index++)
+            {
+                var fileName = $"{Guid.NewGuid():N}.jpg";
+                await File.WriteAllBytesAsync(Path.Combine(uploadRoot, fileName), images[index], cancellationToken);
+                var takenAt = index == 0 && firstLook is not null ? firstLook.CreatedAt : now;
+                photos.Add(new CapturePhoto($"/uploads/{fileName}", takenAt.ToString("O"), "iot_camera",
+                    device.Latitude, device.Longitude, "iot_device"));
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Khong luu duoc anh van phai bao Ho tro, chi thieu anh.
+            context.RequestServices.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("IotController").LogError(error, "Cannot save IoT photo to {UploadRoot}.", uploadRoot);
         }
 
         var summary = assessment.AiAvailable
