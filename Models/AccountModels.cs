@@ -35,6 +35,19 @@ public static class AccountRoles
         var normalized = role?.Trim().ToLowerInvariant();
         return normalized is not null && All.Contains(normalized) ? normalized : null;
     }
+
+    // Admin may switch to any role; every other account only uses its own role.
+    public static string[] Allowed(string? accountRole)
+    {
+        var own = Normalize(accountRole);
+        return own == Admin ? All : own is null ? [] : [own];
+    }
+
+    public static bool CanUse(string? accountRole, string? selectedRole)
+    {
+        var selected = Normalize(selectedRole);
+        return selected is not null && Allowed(accountRole).Contains(selected);
+    }
 }
 
 public static class AccountStatuses

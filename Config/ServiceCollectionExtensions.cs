@@ -99,6 +99,12 @@ public static class ServiceCollectionExtensions
                         }
 
                         var selectedRole = context.Principal?.FindFirstValue(AuthTokenService.SelectedRoleClaim);
+                        if (selectedRole is not null && !AccountRoles.CanUse(profile.Role, selectedRole))
+                        {
+                            context.Fail("Selected role is not allowed for this account.");
+                            return;
+                        }
+
                         var role = ToAppRole(selectedRole ?? profile.Role);
                         if (role is null)
                         {

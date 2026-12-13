@@ -285,6 +285,11 @@ public static class AuthController
             return Results.Unauthorized();
         }
 
+        if (!AccountRoles.CanUse(profile.Role, role))
+        {
+            return Results.Json(new { message = "Tài khoản này không có quyền dùng vai trò đó." }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
         // Selection changes this session's role; it does not rewrite the account's database role.
         var (token, expiresAt) = authTokenService.CreateToken(profile, role);
         policeOnline.End(context);

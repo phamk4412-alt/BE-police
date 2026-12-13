@@ -330,7 +330,10 @@ public sealed class AccountProfileService
             profile.DisplayName,
             profile.Role,
             profile.Status,
-            profile.AvatarUrl);
+            profile.AvatarUrl)
+        {
+            AccountRole = profile.Role
+        };
     }
 
     // Older rows came from Clerk and can no longer sign in, so they are hidden from account lists.

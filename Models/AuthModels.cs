@@ -19,8 +19,11 @@ public sealed record CurrentUserResponse(
     string Status,
     string? AvatarUrl)
 {
-    // Every signed-in account may choose any of the four application roles.
-    public string[] Roles => AccountRoles.All;
+    // Roles this account may switch to: all four for Admin, otherwise only its own role.
+    public string[] Roles => AccountRoles.Allowed(AccountRole ?? Role);
+
+    // The account's stored role, kept apart from Role (the role chosen for this session).
+    public string? AccountRole { get; init; }
 }
 
 public sealed record LoginResponse(
