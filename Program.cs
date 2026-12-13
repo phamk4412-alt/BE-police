@@ -14,6 +14,7 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPoliceBackend(builder.Configuration, builder.Environment);
 builder.Services.AddOpenApi();
+builder.Services.AddHostedService<PoliceBackend.Services.KeepAwakeService>();
 
 var app = builder.Build();
 var demoOpenAccess = app.Configuration.GetValue("DemoOpenAccess", true);
