@@ -13,6 +13,11 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
     public DbSet<ChatMessageRecord> ChatMessages => Set<ChatMessageRecord>();
     public DbSet<IotDeviceRecord> IotDevices => Set<IotDeviceRecord>();
     public DbSet<IotCallAttemptRecord> IotCallAttempts => Set<IotCallAttemptRecord>();
+    public DbSet<WantedPersonRecord> WantedPersons => Set<WantedPersonRecord>();
+    public DbSet<PursuitCaseRecord> PursuitCases => Set<PursuitCaseRecord>();
+    public DbSet<PursuitSightingRecord> PursuitSightings => Set<PursuitSightingRecord>();
+    public DbSet<PursuitDispatchRecord> PursuitDispatches => Set<PursuitDispatchRecord>();
+    public DbSet<TrafficCameraRecord> TrafficCameras => Set<TrafficCameraRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -247,5 +252,65 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
         iotCall.Property(item => item.SupportName).HasMaxLength(160).IsRequired();
         iotCall.HasIndex(item => new { item.IncidentId, item.CreatedAt });
 
+        ConfigurePursuit(modelBuilder);
+
+    }
+
+    // He thong truy bat nhanh (bang tao bang PursuitSchema).
+    private static void ConfigurePursuit(ModelBuilder modelBuilder)
+    {
+        var eWantedPersons = modelBuilder.Entity<WantedPersonRecord>();
+        eWantedPersons.ToTable("WantedPersons");
+        eWantedPersons.HasKey(item => item.Id);
+        eWantedPersons.Property(item => item.FullName).HasMaxLength(160).IsRequired();
+        eWantedPersons.Property(item => item.Alias).HasMaxLength(160).IsRequired();
+        eWantedPersons.Property(item => item.Gender).HasMaxLength(16).IsRequired();
+        eWantedPersons.Property(item => item.Crime).HasMaxLength(500).IsRequired();
+        eWantedPersons.Property(item => item.DangerLevel).HasMaxLength(16).IsRequired();
+        eWantedPersons.Property(item => item.Features).HasMaxLength(1000).IsRequired();
+        eWantedPersons.Property(item => item.LastKnownArea).HasMaxLength(300).IsRequired();
+        eWantedPersons.Property(item => item.PhotoUrl).HasMaxLength(1000);
+        eWantedPersons.Property(item => item.SourceNote).HasMaxLength(500).IsRequired();
+
+        var ePursuitCases = modelBuilder.Entity<PursuitCaseRecord>();
+        ePursuitCases.ToTable("PursuitCases");
+        ePursuitCases.HasKey(item => item.Id);
+        ePursuitCases.Property(item => item.Title).HasMaxLength(200).IsRequired();
+        ePursuitCases.Property(item => item.Description).HasMaxLength(2000).IsRequired();
+        ePursuitCases.Property(item => item.Status).HasMaxLength(16).IsRequired();
+        ePursuitCases.Property(item => item.CreatedBy).HasMaxLength(160).IsRequired();
+
+        var ePursuitSightings = modelBuilder.Entity<PursuitSightingRecord>();
+        ePursuitSightings.ToTable("PursuitSightings");
+        ePursuitSightings.HasKey(item => item.Id);
+        ePursuitSightings.Property(item => item.ReporterUsername).HasMaxLength(160).IsRequired();
+        ePursuitSightings.Property(item => item.ReporterName).HasMaxLength(160).IsRequired();
+        ePursuitSightings.Property(item => item.Direction).HasMaxLength(120).IsRequired();
+        ePursuitSightings.Property(item => item.Note).HasMaxLength(1000).IsRequired();
+        ePursuitSightings.Property(item => item.PhotoUrl).HasMaxLength(300);
+        ePursuitSightings.Property(item => item.Mode).HasMaxLength(16).IsRequired();
+        ePursuitSightings.Property(item => item.Status).HasMaxLength(16).IsRequired();
+        ePursuitSightings.Property(item => item.ReviewedBy).HasMaxLength(160);
+        ePursuitSightings.HasIndex(item => new { item.Status, item.CreatedAt });
+        ePursuitSightings.HasIndex(item => new { item.CaseId, item.CreatedAt });
+
+        var ePursuitDispatches = modelBuilder.Entity<PursuitDispatchRecord>();
+        ePursuitDispatches.ToTable("PursuitDispatches");
+        ePursuitDispatches.HasKey(item => item.Id);
+        ePursuitDispatches.Property(item => item.PoliceUsername).HasMaxLength(160).IsRequired();
+        ePursuitDispatches.Property(item => item.PoliceName).HasMaxLength(160).IsRequired();
+        ePursuitDispatches.Property(item => item.Note).HasMaxLength(500).IsRequired();
+        ePursuitDispatches.Property(item => item.Status).HasMaxLength(16).IsRequired();
+        ePursuitDispatches.Property(item => item.AssignedBy).HasMaxLength(160).IsRequired();
+        ePursuitDispatches.HasIndex(item => new { item.CaseId });
+        ePursuitDispatches.HasIndex(item => new { item.PoliceUsername, item.Status });
+
+        var eTrafficCameras = modelBuilder.Entity<TrafficCameraRecord>();
+        eTrafficCameras.ToTable("TrafficCameras");
+        eTrafficCameras.HasKey(item => item.Id);
+        eTrafficCameras.Property(item => item.Name).HasMaxLength(160).IsRequired();
+        eTrafficCameras.Property(item => item.SnapshotUrl).HasMaxLength(1000);
+        eTrafficCameras.Property(item => item.PageUrl).HasMaxLength(1000);
+        eTrafficCameras.Property(item => item.Source).HasMaxLength(300).IsRequired();
     }
 }
