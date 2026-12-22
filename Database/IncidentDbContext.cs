@@ -13,6 +13,7 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
     public DbSet<ChatMessageRecord> ChatMessages => Set<ChatMessageRecord>();
     public DbSet<IotDeviceRecord> IotDevices => Set<IotDeviceRecord>();
     public DbSet<IotCallAttemptRecord> IotCallAttempts => Set<IotCallAttemptRecord>();
+    public DbSet<NoiseRecordingRecord> NoiseRecordings => Set<NoiseRecordingRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -246,6 +247,13 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
         iotCall.Property(item => item.Note).HasMaxLength(500).IsRequired();
         iotCall.Property(item => item.SupportName).HasMaxLength(160).IsRequired();
         iotCall.HasIndex(item => new { item.IncidentId, item.CreatedAt });
+
+        var noise = modelBuilder.Entity<NoiseRecordingRecord>();
+        noise.ToTable("NoiseRecordings");
+        noise.HasKey(item => item.Id);
+        noise.Property(item => item.ContentType).HasMaxLength(64).IsRequired();
+        noise.Property(item => item.Data).IsRequired();
+        noise.Property(item => item.Metrics).IsRequired();
 
     }
 }

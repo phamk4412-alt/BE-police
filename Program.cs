@@ -5,6 +5,7 @@ using PoliceBackend.Modules.Admin;
 using PoliceBackend.Modules.Assistant;
 using PoliceBackend.Modules.Iot;
 using PoliceBackend.Modules.News;
+using PoliceBackend.Modules.Noise;
 using PoliceBackend.Modules.Police;
 using PoliceBackend.Modules.Support;
 using PoliceBackend.Modules.User;
@@ -60,6 +61,7 @@ app.MapSupportModule(demoOpenAccess);
 app.MapAdminModule();
 app.MapAssistantModule();
 app.MapIotModule();
+app.MapNoiseModule();
 app.MapRealtimeEndpoints(demoOpenAccess);
 
 app.Run();
