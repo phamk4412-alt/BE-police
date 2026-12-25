@@ -123,8 +123,12 @@ public static class UserController
             uploads.Add((fileName, bytes));
         }
         draft.ImageUrls = string.Join(",", photos.Select(photo => photo.Url));
-        if (photos.Count > 0 || !string.IsNullOrEmpty(address))
-            draft.CaptureMetadata = JsonSerializer.Serialize(new { address, photos }, MetadataJson);
+        SosIotCameraResponse? sosCamera = null;
+        if (draft.Source == IncidentSources.SosShake)
+            sosCamera = await IncidentService.FindNearestActiveIotCameraAsync(dbContext, draft.Latitude, draft.Longitude, cancellationToken);
+
+        if (photos.Count > 0 || !string.IsNullOrEmpty(address) || sosCamera is not null)
+            draft.CaptureMetadata = JsonSerializer.Serialize(new { address, photos, sosCamera }, MetadataJson);
 
         dbContext.Incidents.Add(incident!);
         await auditService.WriteAsync(

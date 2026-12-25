@@ -87,16 +87,22 @@ public static class PoliceController
         var alerts = new List<PoliceSosAlertResponse>();
         foreach (var incident in pending)
         {
+            var response = incident.ToResponse();
+            var iotCamera = response.SosCamera
+                ?? await IncidentService.FindNearestActiveIotCameraAsync(dbContext, incident.Latitude, incident.Longitude, cancellationToken);
+            if (iotCamera is not null && !string.IsNullOrWhiteSpace(iotCamera.LatestImageUrl))
+                iotCamera = iotCamera with { LatestImageUrl = IncidentPhotoAccess.Sign(iotCamera.LatestImageUrl) };
+
             if (officers.Count == 0)
             {
-                alerts.Add(new(incident.ToResponse(), null, "broadcast"));
+                alerts.Add(new(response, null, "broadcast", iotCamera));
                 continue;
             }
             var nearest = officers.MinBy(item => GeoLocationUtils.CalculateDistanceKm(
                 item.Latitude, item.Longitude, incident.Latitude, incident.Longitude));
             if (mine is null || nearest is null || !string.Equals(nearest.Username, me, StringComparison.OrdinalIgnoreCase)) continue;
             var km = GeoLocationUtils.CalculateDistanceKm(mine.Latitude, mine.Longitude, incident.Latitude, incident.Longitude);
-            alerts.Add(new(incident.ToResponse(), Math.Round(km, 2), "nearest"));
+            alerts.Add(new(response, Math.Round(km, 2), "nearest", iotCamera));
         }
         return Results.Ok(alerts);
     }

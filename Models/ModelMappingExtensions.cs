@@ -41,7 +41,8 @@ public static class ModelMappingExtensions
         incident.UpdatedAt,
         ReadCapture(incident).Address,
         (ReadCapture(incident).Photos ?? []).Select(photo => photo with { Url = IncidentPhotoAccess.Sign(photo.Url) }).ToArray(),
-        incident.ToPoliceAcceptance());
+        incident.ToPoliceAcceptance(),
+        SignSosCamera(ReadCapture(incident).SosCamera));
 
     public static SupportIncidentResponse ToSupportResponse(
         this IncidentRecord incident,
@@ -64,7 +65,8 @@ public static class ModelMappingExtensions
         incident.UpdatedAt,
         incident.ToPoliceAcceptance(),
         incident.Source,
-        ToIotAlert(incident, callAttempts));
+        ToIotAlert(incident, callAttempts),
+        SignSosCamera(ReadCapture(incident).SosCamera));
 
     private static IotAlertResponse? ToIotAlert(IncidentRecord incident, IReadOnlyCollection<IotCallAttemptRecord>? callAttempts)
     {
@@ -97,7 +99,9 @@ public static class ModelMappingExtensions
     public static PoliceAcceptanceResponse? ToPoliceAcceptance(this IncidentRecord incident) =>
         incident.AcceptedPoliceId is Guid policeId ? new(policeId, incident.AcceptedPoliceName ?? "", incident.AcceptedPoliceUsername ?? "", incident.PoliceAcceptedAt) : null;
 
-    private sealed record CaptureData(string? Address, CapturePhoto[]? Photos, IotCaptureInfo? Iot = null);
+    private sealed record CaptureData(string? Address, CapturePhoto[]? Photos, IotCaptureInfo? Iot = null, SosIotCameraResponse? SosCamera = null);
+    private static SosIotCameraResponse? SignSosCamera(SosIotCameraResponse? camera) =>
+        camera is null ? null : camera with { LatestImageUrl = string.IsNullOrWhiteSpace(camera.LatestImageUrl) ? null : IncidentPhotoAccess.Sign(camera.LatestImageUrl) };
     private static CaptureData ReadCapture(IncidentRecord incident)
     {
         try { return JsonSerializer.Deserialize<CaptureData>(incident.CaptureMetadata ?? "{}", new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new(null, []); }

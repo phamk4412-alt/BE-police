@@ -215,6 +215,56 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
         return true;
     }
 
+    // Tim Camera IoT dang hoat dong gan nhat theo toa do GPS cua bao cao SOS (chi phan hinh anh/thong tin, chua lam loa).
+    public static async Task<SosIotCameraResponse?> FindNearestActiveIotCameraAsync(
+        IncidentDbContext dbContext,
+        double latitude,
+        double longitude,
+        CancellationToken cancellationToken = default)
+    {
+        var devices = await dbContext.IotDevices.AsNoTracking()
+            .Where(d => d.IsActive)
+            .ToListAsync(cancellationToken);
+
+        var nearest = devices
+            .Where(d => double.IsFinite(d.Latitude) && double.IsFinite(d.Longitude)
+                && Math.Abs(d.Latitude) <= 90 && Math.Abs(d.Longitude) <= 180
+                && !(d.Latitude == 0 && d.Longitude == 0))
+            .Select(d => new
+            {
+                Device = d,
+                DistanceKm = GeoLocationUtils.CalculateDistanceKm(latitude, longitude, d.Latitude, d.Longitude)
+            })
+            .OrderBy(x => x.DistanceKm)
+            .FirstOrDefault();
+
+        if (nearest is null) return null;
+
+        // Lay anh gan nhat cua Camera IoT nay (neu da tung gui len he thong).
+        var deviceIdText = nearest.Device.Id.ToString("D");
+        var latestIotIncident = (await dbContext.Incidents.AsNoTracking()
+                .Where(i => i.Source.StartsWith("iot") && i.ImageUrls != string.Empty)
+                .OrderByDescending(i => i.CreatedAt)
+                .Take(30)
+                .ToListAsync(cancellationToken))
+            .FirstOrDefault(i => i.CaptureMetadata?.Contains(deviceIdText, StringComparison.OrdinalIgnoreCase) == true);
+
+        var latestImageUrl = latestIotIncident?.ImageUrls
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
+
+        return new SosIotCameraResponse(
+            nearest.Device.Id,
+            nearest.Device.Name,
+            nearest.Device.Address,
+            nearest.Device.Latitude,
+            nearest.Device.Longitude,
+            Math.Round(nearest.DistanceKm, 2),
+            nearest.Device.IsActive,
+            nearest.Device.LastSeenAt,
+            latestImageUrl);
+    }
+
     public async Task BroadcastCreatedAsync(
         IHubContext<IncidentHub> hubContext,
         IncidentRecord incident,

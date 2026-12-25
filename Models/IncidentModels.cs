@@ -58,8 +58,25 @@ public static class IncidentSources
     public static readonly TimeSpan SosAlertWindow = TimeSpan.FromMinutes(30);
 }
 
+// Thong tin Camera IoT gan nhat duoc gan kem SOS lac dien thoai (luu trong CaptureMetadata, khong doi schema DB).
+// Luu y: chi kich hoat/chia se thong tin & hinh anh Camera IoT, chua lam phan loa.
+public sealed record SosIotCameraResponse(
+    [property: JsonPropertyName("deviceId")] Guid DeviceId,
+    [property: JsonPropertyName("deviceName")] string DeviceName,
+    [property: JsonPropertyName("address")] string Address,
+    [property: JsonPropertyName("latitude")] double Latitude,
+    [property: JsonPropertyName("longitude")] double Longitude,
+    [property: JsonPropertyName("distanceKm")] double DistanceKm,
+    [property: JsonPropertyName("isActive")] bool IsActive,
+    [property: JsonPropertyName("lastSeenAt")] DateTimeOffset? LastSeenAt,
+    [property: JsonPropertyName("latestImageUrl")] string? LatestImageUrl = null);
+
 // Assignment: "nearest" = canh sat nay gan nhat; "broadcast" = chua co vi tri canh sat nao nen bao tat ca.
-public sealed record PoliceSosAlertResponse(IncidentResponse Incident, double? DistanceKm, string Assignment);
+public sealed record PoliceSosAlertResponse(
+    IncidentResponse Incident,
+    double? DistanceKm,
+    string Assignment,
+    SosIotCameraResponse? IotCamera = null);
 
 public sealed record CapturePhotoInput(DateTimeOffset? CapturedAt, double? Latitude, double? Longitude);
 public sealed record CapturePhoto(
@@ -97,7 +114,8 @@ public sealed record IncidentResponse(
     DateTimeOffset UpdatedAt,
     string? Address = null,
     IReadOnlyCollection<CapturePhoto>? Photos = null,
-    PoliceAcceptanceResponse? PoliceAcceptance = null);
+    PoliceAcceptanceResponse? PoliceAcceptance = null,
+    SosIotCameraResponse? SosCamera = null);
 
 public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("id")] Guid Id,
@@ -117,7 +135,8 @@ public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("updatedAt")] DateTimeOffset UpdatedAt,
     [property: JsonPropertyName("policeAcceptance")] PoliceAcceptanceResponse? PoliceAcceptance = null,
     [property: JsonPropertyName("source")] string? Source = null,
-    [property: JsonPropertyName("iot")] IotAlertResponse? Iot = null);
+    [property: JsonPropertyName("iot")] IotAlertResponse? Iot = null,
+    [property: JsonPropertyName("sosCamera")] SosIotCameraResponse? SosCamera = null);
 
 public sealed record PoliceAcceptanceResponse(Guid PoliceId, string Name, string Username, DateTimeOffset? AcceptedAt, string Status = "accepted");
 
