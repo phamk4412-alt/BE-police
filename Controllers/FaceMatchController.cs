@@ -129,7 +129,36 @@ public static class FaceMatchController
                 });
             }
 
-            // Trung khop: luu anh lam bang chung va tao tin bao cho Ho tro / Admin xac nhan.
+            // Trung khop: can vi tri (camera da dang ky vi tri, hoac nguoi gui kem GPS) de dua len ban do truy bat.
+            double lat = 0, lng = 0;
+            var hasLocation = false;
+            if (form is not null && TryDouble(form["latitude"], out var formLat) && TryDouble(form["longitude"], out var formLng)
+                && formLat is >= -90 and <= 90 && formLng is >= -180 and <= 180 && (formLat != 0 || formLng != 0))
+            {
+                (lat, lng, hasLocation) = (formLat, formLng, true);
+            }
+            else if (device is not null && (device.Latitude != 0 || device.Longitude != 0))
+            {
+                (lat, lng, hasLocation) = (device.Latitude, device.Longitude, true);
+            }
+            var confidenceText = best.Confidence.ToString("0.#", CultureInfo.InvariantCulture);
+            if (!hasLocation)
+            {
+                await dbContext.SaveChangesAsync(ct);
+                return Results.Ok(new
+                {
+                    status = "match",
+                    faceCount = detected.Faces.Count,
+                    faceSize = $"{face.Width}x{face.Height}",
+                    best,
+                    candidates = ranked.Take(5),
+                    skipped,
+                    sightingId = (Guid?)null,
+                    message = $"Nghi trùng {best.FullName} ({confidenceText}%). Ảnh gửi không kèm vị trí nên chỉ hiện kết quả, không tạo tin báo và không lưu ảnh.",
+                });
+            }
+
+            // Luu anh lam bang chung va tao tin bao cho Ho tro / Admin xac nhan.
             var fileName = $"{Guid.NewGuid():N}{IncidentPhotoMetadata.GetExtension(image) ?? ".jpg"}";
             var photoUrl = $"/uploads/{fileName}";
             dbContext.StoredUploads.Add(new StoredUploadRecord
@@ -147,20 +176,11 @@ public static class FaceMatchController
                 // Van con ban sao trong database.
             }
 
-            double lat = device?.Latitude ?? 0, lng = device?.Longitude ?? 0;
-            if (form is not null && TryDouble(form["latitude"], out var formLat) && TryDouble(form["longitude"], out var formLng)
-                && formLat is >= -90 and <= 90 && formLng is >= -180 and <= 180)
-            {
-                lat = formLat;
-                lng = formLng;
-            }
-
             var activeCase = await dbContext.PursuitCases.AsNoTracking()
                 .Where(item => item.WantedPersonId == best.WantedPersonId && item.Status == PursuitStatuses.Active)
                 .OrderByDescending(item => item.CreatedAt)
                 .FirstOrDefaultAsync(ct);
 
-            var confidenceText = best.Confidence.ToString("0.#", CultureInfo.InvariantCulture);
             var sighting = new PursuitSightingRecord
             {
                 Id = Guid.NewGuid(),
