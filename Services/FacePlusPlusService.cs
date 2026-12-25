@@ -111,12 +111,16 @@ public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration co
         var url = $"{BaseUrl}/{action}";
         for (var attempt = 1; ; attempt++)
         {
-            using var content = new MultipartFormDataContent
-            {
-                { new StringContent(key), "api_key" },
-                { new StringContent(secret), "api_secret" },
-            };
-            foreach (var (name, value) in fields) content.Add(new StringContent(value), name);
+            // Face++ bao MISSING_ARGUMENTS khi .NET ghi name=api_key (khong ngoac kep) va boundary co ngoac kep,
+            // nen tu ghi dung dang ma trinh duyet / curl van gui.
+            var boundary = "----facepp" + Guid.NewGuid().ToString("N");
+            using var content = new MultipartFormDataContent(boundary);
+            // Ghi boundary khong dau ngoac kep (mot so may chu, ke ca Face++, khong doc duoc dang co ngoac).
+            content.Headers.Remove("Content-Type");
+            content.Headers.TryAddWithoutValidation("Content-Type", "multipart/form-data; boundary=" + boundary);
+            AddField(content, "api_key", key);
+            AddField(content, "api_secret", secret);
+            foreach (var (name, value) in fields) AddField(content, name, value);
 
             string body;
             System.Net.HttpStatusCode status;
@@ -159,6 +163,14 @@ public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration co
                 throw new FacePlusPlusException("bad_image", $"Face++ không đọc được ảnh ({error}).");
             throw new FacePlusPlusException("api_error", $"Face++ báo lỗi: {error}");
         }
+    }
+
+    private static void AddField(MultipartFormDataContent content, string name, string value)
+    {
+        var part = new StringContent(value);
+        part.Headers.ContentType = null;
+        part.Headers.ContentDisposition = new System.Net.Http.Headers.ContentDispositionHeaderValue("form-data") { Name = $"\"{name}\"" };
+        content.Add(part);
     }
 
     private string? Value(params string[] keys)
