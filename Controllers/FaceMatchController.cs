@@ -131,16 +131,19 @@ public static class FaceMatchController
 
             // Trung khop: can vi tri (camera da dang ky vi tri, hoac nguoi gui kem GPS) de dua len ban do truy bat.
             double lat = 0, lng = 0;
-            var hasLocation = false;
-            if (form is not null && TryDouble(form["latitude"], out var formLat) && TryDouble(form["longitude"], out var formLng)
-                && formLat is >= -90 and <= 90 && formLng is >= -180 and <= 180 && (formLat != 0 || formLng != 0))
+            double? accuracy = null;
+            var locationSource = "";
+            if (TryLocation(context, form, out var givenLat, out var givenLng, out var givenAccuracy))
             {
-                (lat, lng, hasLocation) = (formLat, formLng, true);
+                (lat, lng, accuracy) = (givenLat, givenLng, givenAccuracy);
+                locationSource = "vị trí thật lúc chụp (máy gửi kèm" + (accuracy is double a ? $", sai số khoảng {a:0} m)" : ")");
             }
             else if (device is not null && (device.Latitude != 0 || device.Longitude != 0))
             {
-                (lat, lng, hasLocation) = (device.Latitude, device.Longitude, true);
+                (lat, lng) = (device.Latitude, device.Longitude);
+                locationSource = "vị trí khai báo của camera (máy không gửi kèm vị trí)";
             }
+            var hasLocation = locationSource.Length > 0;
             var confidenceText = best.Confidence.ToString("0.#", CultureInfo.InvariantCulture);
             if (!hasLocation)
             {
@@ -214,9 +217,11 @@ public static class FaceMatchController
                 ReporterName = Trim(sourceName, 160),
                 Latitude = lat,
                 Longitude = lng,
+                AccuracyMeters = accuracy,
                 Direction = string.Empty,
                 Note = Trim($"Nhận diện khuôn mặt (Face++): giống {best.FullName} {confidenceText}% (ngưỡng {best.Threshold:0.#}%). "
-                    + (device is null ? "" : $"Vị trí: {device.Address}. ")
+                    + $"Lấy {locationSource}. "
+                    + (device is null || string.IsNullOrWhiteSpace(device.Address) ? "" : $"Camera: {device.Name} ({device.Address}). ")
                     + "Máy chỉ gợi ý, cần cán bộ xác nhận.", 1000),
                 PhotoUrl = photoUrl,
                 Mode = "face",
@@ -377,6 +382,21 @@ public static class FaceMatchController
         {
             return null;
         }
+    }
+
+    // Vi tri gui kem: truong form (multipart) hoac tham so ?latitude=&longitude=&accuracy= (khi gui anh tho).
+    private static bool TryLocation(HttpContext context, IFormCollection? form, out double lat, out double lng, out double? accuracy)
+    {
+        accuracy = null;
+        var query = context.Request.Query;
+        var latText = form?["latitude"].ToString() is { Length: > 0 } fl ? fl : query["latitude"].ToString();
+        var lngText = form?["longitude"].ToString() is { Length: > 0 } fg ? fg : query["longitude"].ToString();
+        var accText = form?["accuracy"].ToString() is { Length: > 0 } fa ? fa : query["accuracy"].ToString();
+        lng = 0;
+        if (!TryDouble(latText, out lat) || !TryDouble(lngText, out lng)) return false;
+        if (lat is < -90 or > 90 || lng is < -180 or > 180 || (lat == 0 && lng == 0)) return false;
+        if (TryDouble(accText, out var acc) && acc is > 0 and < 100000) accuracy = Math.Round(acc);
+        return true;
     }
 
     private static bool TryDouble(Microsoft.Extensions.Primitives.StringValues value, out double result) =>
