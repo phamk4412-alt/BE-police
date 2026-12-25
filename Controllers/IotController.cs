@@ -38,12 +38,8 @@ public static class IotController
         IHubContext<IncidentHub> hubContext,
         CancellationToken cancellationToken)
     {
-        var key = context.Request.Headers[DeviceKeyHeader].ToString().Trim();
-        if (key.Length == 0) return Results.Json(new { message = "Thiếu khóa thiết bị." }, statusCode: StatusCodes.Status401Unauthorized);
-        var keyHash = HashKey(key);
-        var device = await dbContext.IotDevices.FirstOrDefaultAsync(item => item.KeyHash == keyHash, cancellationToken);
-        if (device is null || !device.IsActive)
-            return Results.Json(new { message = "Khóa thiết bị không đúng hoặc thiết bị đã bị tắt." }, statusCode: StatusCodes.Status401Unauthorized);
+        var (device, denied) = await FindDeviceAsync(context, dbContext, cancellationToken);
+        if (device is null) return denied!;
 
         var jpeg = await ReadBodyAsync(context.Request, cancellationToken);
         if (jpeg is null || IncidentPhotoMetadata.GetExtension(jpeg) != ".jpg")
@@ -97,6 +93,34 @@ public static class IotController
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return Results.Ok(result);
+    }
+
+    // Camera (hoac script tren laptop) bao "van dang chay" dinh ky de trang Giam sat IoT biet thiet bi truc tuyen.
+    public static async Task<IResult> HeartbeatAsync(
+        HttpContext context,
+        IncidentDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var (device, denied) = await FindDeviceAsync(context, dbContext, cancellationToken);
+        if (device is null) return denied!;
+        device.LastSeenAt = DateTimeOffset.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new { ok = true, device = device.Name, lastSeenAt = device.LastSeenAt });
+    }
+
+    private static async Task<(IotDeviceRecord? Device, IResult? Denied)> FindDeviceAsync(
+        HttpContext context,
+        IncidentDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var key = context.Request.Headers[DeviceKeyHeader].ToString().Trim();
+        if (key.Length == 0)
+            return (null, Results.Json(new { message = "Thiếu khóa thiết bị." }, statusCode: StatusCodes.Status401Unauthorized));
+        var keyHash = HashKey(key);
+        var device = await dbContext.IotDevices.FirstOrDefaultAsync(item => item.KeyHash == keyHash, cancellationToken);
+        if (device is null || !device.IsActive)
+            return (null, Results.Json(new { message = "Khóa thiết bị không đúng hoặc thiết bị đã bị tắt." }, statusCode: StatusCodes.Status401Unauthorized));
+        return (device, null);
     }
 
     private static async Task<IncidentRecord> CreateAlertAsync(
