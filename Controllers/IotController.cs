@@ -27,8 +27,12 @@ public static class IotController
 
     // ---------- Thiet bi gui anh ----------
 
+    // aiSummary/aiDangerous: thiet bi da tu phan tich anh (vd script tren laptop kiem tra 2 lan) thi gui kem,
+    // backend dung ket qua do, khong goi LM Studio va khong can buoc chup lai.
     public static async Task<IResult> ReceiveMotionAsync(
         Guid? confirm,
+        string? aiSummary,
+        bool? aiDangerous,
         HttpContext context,
         IWebHostEnvironment environment,
         IncidentDbContext dbContext,
@@ -51,11 +55,14 @@ public static class IotController
             return Results.Ok(new IotMotionResult("cooldown", false, "Camera vừa gửi ảnh, chờ thêm.", RetryAfterSeconds: retryAfter));
         }
 
-        var assessment = await analyzer.AnalyzeAsync(jpeg, isSecondLook: firstLook is not null, cancellationToken);
+        var fromDevice = !string.IsNullOrWhiteSpace(aiSummary);
+        var assessment = fromDevice
+            ? IotDangerAnalyzer.FromDevice(aiSummary!.Trim(), aiDangerous ?? true)
+            : await analyzer.AnalyzeAsync(jpeg, isSecondLook: firstLook is not null, cancellationToken);
         device.LastSeenAt = DateTimeOffset.UtcNow;
         IotMotionResult result;
 
-        if (firstLook is null && assessment.AiAvailable && assessment.Dangerous)
+        if (!fromDevice && firstLook is null && assessment.AiAvailable && assessment.Dangerous)
         {
             // Lan 1 thay nguy hiem: bao camera chup them 1 anh de chac chan.
             var newEventId = tracker.RememberFirstLook(device.Id, jpeg, assessment.Summary);

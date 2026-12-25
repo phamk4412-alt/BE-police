@@ -35,7 +35,8 @@ public sealed partial class IotDangerAnalyzer(LmStudioService lmStudio, ILogger<
         catch (LmStudioException error)
         {
             logger.LogWarning(error, "LM Studio could not analyze IoT image.");
-            return new IotDangerAssessment(false, error.Message, AiAvailable: false);
+            // Khong dua loi ky thuat (ngrok, cong...) cua tro ly chat vao canh bao; Ho tro chi can biet AI chua xem anh.
+            return new IotDangerAssessment(false, "AI trên máy chủ chưa kết nối được LM Studio", AiAvailable: false);
         }
     }
 
@@ -66,6 +67,10 @@ public sealed partial class IotDangerAnalyzer(LmStudioService lmStudio, ILogger<
         var guess = lower.Contains("\"dangerous\": true") || lower.Contains("nguy hiểm") && !lower.Contains("không nguy hiểm");
         return new IotDangerAssessment(guess, Shorten(answer), AiAvailable: true);
     }
+
+    // Thiet bi (vd script tren laptop) da tu cho AI xem anh va gui kem ket qua.
+    public static IotDangerAssessment FromDevice(string summary, bool dangerous) =>
+        new(dangerous, Shorten(summary), AiAvailable: true);
 
     private static string Shorten(string text)
     {
