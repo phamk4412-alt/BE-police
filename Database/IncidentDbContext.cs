@@ -18,6 +18,7 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
     public DbSet<PursuitSightingRecord> PursuitSightings => Set<PursuitSightingRecord>();
     public DbSet<PursuitDispatchRecord> PursuitDispatches => Set<PursuitDispatchRecord>();
     public DbSet<TrafficCameraRecord> TrafficCameras => Set<TrafficCameraRecord>();
+    public DbSet<StoredUploadRecord> StoredUploads => Set<StoredUploadRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -232,6 +233,13 @@ public sealed class IncidentDbContext(DbContextOptions<IncidentDbContext> option
         accountProfile.HasIndex(item => item.Email);
         accountProfile.HasIndex(item => item.Role);
         accountProfile.HasIndex(item => item.DiditApproved);
+
+        var storedUpload = modelBuilder.Entity<StoredUploadRecord>();
+        storedUpload.ToTable("StoredUploads");
+        storedUpload.HasKey(item => item.FileName);
+        storedUpload.Property(item => item.FileName).HasMaxLength(80);
+        storedUpload.Property(item => item.ContentType).HasMaxLength(64).IsRequired();
+        storedUpload.Property(item => item.Bytes).IsRequired();
 
         var iotDevice = modelBuilder.Entity<IotDeviceRecord>();
         iotDevice.ToTable("IotDevices");

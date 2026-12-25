@@ -27,8 +27,12 @@ public static class IotController
 
     // ---------- Thiet bi gui anh ----------
 
+    // aiSummary/aiDangerous: thiet bi da tu phan tich anh (vd script tren laptop kiem tra 2 lan) thi gui kem,
+    // backend dung ket qua do, khong goi LM Studio va khong can buoc chup lai.
     public static async Task<IResult> ReceiveMotionAsync(
         Guid? confirm,
+        string? aiSummary,
+        bool? aiDangerous,
         HttpContext context,
         IWebHostEnvironment environment,
         IncidentDbContext dbContext,
@@ -38,12 +42,8 @@ public static class IotController
         IHubContext<IncidentHub> hubContext,
         CancellationToken cancellationToken)
     {
-        var key = context.Request.Headers[DeviceKeyHeader].ToString().Trim();
-        if (key.Length == 0) return Results.Json(new { message = "Thiếu khóa thiết bị." }, statusCode: StatusCodes.Status401Unauthorized);
-        var keyHash = HashKey(key);
-        var device = await dbContext.IotDevices.FirstOrDefaultAsync(item => item.KeyHash == keyHash, cancellationToken);
-        if (device is null || !device.IsActive)
-            return Results.Json(new { message = "Khóa thiết bị không đúng hoặc thiết bị đã bị tắt." }, statusCode: StatusCodes.Status401Unauthorized);
+        var (device, denied) = await FindDeviceAsync(context, dbContext, cancellationToken);
+        if (device is null) return denied!;
 
         var jpeg = await ReadBodyAsync(context.Request, cancellationToken);
         if (jpeg is null || IncidentPhotoMetadata.GetExtension(jpeg) != ".jpg")
@@ -55,11 +55,14 @@ public static class IotController
             return Results.Ok(new IotMotionResult("cooldown", false, "Camera vừa gửi ảnh, chờ thêm.", RetryAfterSeconds: retryAfter));
         }
 
-        var assessment = await analyzer.AnalyzeAsync(jpeg, isSecondLook: firstLook is not null, cancellationToken);
+        var fromDevice = !string.IsNullOrWhiteSpace(aiSummary);
+        var assessment = fromDevice
+            ? IotDangerAnalyzer.FromDevice(aiSummary!.Trim(), aiDangerous ?? true)
+            : await analyzer.AnalyzeAsync(jpeg, isSecondLook: firstLook is not null, cancellationToken);
         device.LastSeenAt = DateTimeOffset.UtcNow;
         IotMotionResult result;
 
-        if (firstLook is null && assessment.AiAvailable && assessment.Dangerous)
+        if (!fromDevice && firstLook is null && assessment.AiAvailable && assessment.Dangerous)
         {
             // Lan 1 thay nguy hiem: bao camera chup them 1 anh de chac chan.
             var newEventId = tracker.RememberFirstLook(device.Id, jpeg, assessment.Summary);
@@ -99,6 +102,34 @@ public static class IotController
         return Results.Ok(result);
     }
 
+    // Camera (hoac script tren laptop) bao "van dang chay" dinh ky de trang Giam sat IoT biet thiet bi truc tuyen.
+    public static async Task<IResult> HeartbeatAsync(
+        HttpContext context,
+        IncidentDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var (device, denied) = await FindDeviceAsync(context, dbContext, cancellationToken);
+        if (device is null) return denied!;
+        device.LastSeenAt = DateTimeOffset.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new { ok = true, device = device.Name, lastSeenAt = device.LastSeenAt });
+    }
+
+    private static async Task<(IotDeviceRecord? Device, IResult? Denied)> FindDeviceAsync(
+        HttpContext context,
+        IncidentDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var key = context.Request.Headers[DeviceKeyHeader].ToString().Trim();
+        if (key.Length == 0)
+            return (null, Results.Json(new { message = "Thiếu khóa thiết bị." }, statusCode: StatusCodes.Status401Unauthorized));
+        var keyHash = HashKey(key);
+        var device = await dbContext.IotDevices.FirstOrDefaultAsync(item => item.KeyHash == keyHash, cancellationToken);
+        if (device is null || !device.IsActive)
+            return (null, Results.Json(new { message = "Khóa thiết bị không đúng hoặc thiết bị đã bị tắt." }, statusCode: StatusCodes.Status401Unauthorized));
+        return (device, null);
+    }
+
     private static async Task<IncidentRecord> CreateAlertAsync(
         IotDeviceRecord device,
         IotEventTracker.PendingLook? firstLook,
@@ -120,6 +151,10 @@ public static class IotController
             for (var index = 0; index < images.Length; index++)
             {
                 var fileName = $"{Guid.NewGuid():N}.jpg";
+                dbContext.StoredUploads.Add(new StoredUploadRecord
+                {
+                    FileName = fileName, ContentType = "image/jpeg", Bytes = images[index], CreatedAt = now,
+                });
                 await File.WriteAllBytesAsync(Path.Combine(uploadRoot, fileName), images[index], cancellationToken);
                 var takenAt = index == 0 && firstLook is not null ? firstLook.CreatedAt : now;
                 photos.Add(new CapturePhoto($"/uploads/{fileName}", takenAt.ToString("O"), "iot_camera",
