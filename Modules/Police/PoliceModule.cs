@@ -19,6 +19,9 @@ public static class PoliceModule
         api.MapGet("/incidents", PoliceController.GetIncidentBoardAsync)
             .RequireAuthorization(AuthorizationPolicies.CanTrackIncident);
 
+        api.MapGet("/police/sos/assigned", PoliceController.GetAssignedSosAsync)
+            .RequireAuthorization(AuthorizationPolicies.PoliceOnly);
+
         api.MapPatch("/incidents/{id:guid}/status", PoliceController.UpdateIncidentStatusAsync)
             .RequireAuthorization(AuthorizationPolicies.CanUpdateIncidents);
 

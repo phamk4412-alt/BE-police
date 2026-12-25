@@ -123,6 +123,10 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
         var now = DateTimeOffset.UtcNow;
         var category = ResolveCategory(request, assessment);
 
+        // SOS lac dien thoai chi chap nhan tu tai khoan Nguoi dan.
+        var isShakeSos = string.Equals(actor.Role, AppRoles.User, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(request.Emergency?.Trim(), "shake", StringComparison.OrdinalIgnoreCase);
+
         incident = new IncidentRecord
         {
             Id = Guid.NewGuid(),
@@ -133,10 +137,13 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
             Longitude = request.Longitude,
             District = GeoLocationUtils.ResolveDistrict(request.Latitude, request.Longitude),
             TimeLabel = DateTimeOffset.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
-            Status = assessment.ShouldCallEmergency
-                ? IncidentStatuses.DangXacMinh
-                : IncidentStatuses.MoiTiepNhan,
-            Source = string.Equals(actor.Role, AppRoles.Police, StringComparison.OrdinalIgnoreCase) ? "police" : "user",
+            // SOS giu trang thai Moi de nam trong nhom "Moi" va duoc Canh sat gan nhat nhan.
+            Status = isShakeSos || !assessment.ShouldCallEmergency
+                ? IncidentStatuses.MoiTiepNhan
+                : IncidentStatuses.DangXacMinh,
+            Source = isShakeSos
+                ? IncidentSources.SosShake
+                : string.Equals(actor.Role, AppRoles.Police, StringComparison.OrdinalIgnoreCase) ? "police" : "user",
             ReporterName = actor.DisplayName,
             ReporterPhone = actor.Username,
             LastUpdatedBy = actor.DisplayName,

@@ -47,7 +47,19 @@ public sealed class CreateIncidentRequest
     public string? Address { get; set; }
     public string? PhotoMetadata { get; set; }
     public Guid? SubmissionId { get; set; }
+    // Chi la tham so form, khong luu cot rieng: "shake" => Source = IncidentSources.SosShake.
+    public string? Emergency { get; set; }
 }
+
+// Tai su dung cot Source (nvarchar(32)) de danh dau bao cao khan cap, khong doi schema.
+public static class IncidentSources
+{
+    public const string SosShake = "sos_shake";
+    public static readonly TimeSpan SosAlertWindow = TimeSpan.FromMinutes(30);
+}
+
+// Assignment: "nearest" = canh sat nay gan nhat; "broadcast" = chua co vi tri canh sat nao nen bao tat ca.
+public sealed record PoliceSosAlertResponse(IncidentResponse Incident, double? DistanceKm, string Assignment);
 
 public sealed record CapturePhotoInput(DateTimeOffset? CapturedAt, double? Latitude, double? Longitude);
 public sealed record CapturePhoto(

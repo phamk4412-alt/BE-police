@@ -6,6 +6,7 @@ using PoliceBackend.Database;
 using PoliceBackend.Models;
 using PoliceBackend.Services;
 using PoliceBackend.Services.Realtime;
+using PoliceBackend.Utils;
 
 namespace PoliceBackend.Controllers;
 
@@ -58,6 +59,46 @@ public static class PoliceController
             return Results.Ok(incidents.Where(item => item.Source != IotController.SourcePending).ToArray());
 
         return Results.Ok(incidents);
+    }
+
+    // SOS lac dien thoai chua ai nhan, chi tra ve cho Canh sat dang o gan nhat (theo vi tri GPS dang chia se).
+    public static async Task<IResult> GetAssignedSosAsync(
+        HttpContext context,
+        AuthService authService,
+        PolicePresenceService policePresenceService,
+        IncidentDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var me = authService.GetActorSnapshot(context.User).Username;
+        var since = DateTimeOffset.UtcNow - IncidentSources.SosAlertWindow;
+        var pending = (await dbContext.Incidents.AsNoTracking()
+                .Where(item => item.Source == IncidentSources.SosShake
+                    && item.Status == IncidentStatuses.MoiTiepNhan
+                    && item.AcceptedPoliceId == null)
+                .ToListAsync(cancellationToken))
+            .Where(item => item.CreatedAt >= since)
+            .OrderByDescending(item => item.CreatedAt)
+            .ToArray();
+        if (pending.Length == 0) return Results.Ok(Array.Empty<PoliceSosAlertResponse>());
+
+        var officers = policePresenceService.GetActiveLocations();
+        var mine = officers.FirstOrDefault(item => string.Equals(item.Username, me, StringComparison.OrdinalIgnoreCase));
+        var alerts = new List<PoliceSosAlertResponse>();
+        foreach (var incident in pending)
+        {
+            if (officers.Count == 0)
+            {
+                alerts.Add(new(incident.ToResponse(), null, "broadcast"));
+                continue;
+            }
+            var nearest = officers.MinBy(item => GeoLocationUtils.CalculateDistanceKm(
+                item.Latitude, item.Longitude, incident.Latitude, incident.Longitude));
+            if (mine is null || nearest is null || !string.Equals(nearest.Username, me, StringComparison.OrdinalIgnoreCase)) continue;
+            var km = GeoLocationUtils.CalculateDistanceKm(mine.Latitude, mine.Longitude, incident.Latitude, incident.Longitude);
+            alerts.Add(new(incident.ToResponse(), Math.Round(km, 2), "nearest"));
+        }
+        return Results.Ok(alerts);
     }
 
     public static async Task<IResult> UpdateIncidentStatusAsync(
