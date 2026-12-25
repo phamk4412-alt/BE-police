@@ -527,71 +527,34 @@ public static class PursuitController
         item.Id, item.CaseId, caseTitle, item.PoliceUsername, item.PoliceName, item.TargetLatitude, item.TargetLongitude,
         item.Note, item.Status, item.AssignedBy, item.CreatedAt, item.UpdatedAt);
 
-    // Du lieu mau: ten va thong tin hu cau, khong co anh nguoi that. Ghi ro "DỮ LIỆU MẪU".
+    // Khong dung du lieu mau nua: xoa mot lan nhung ban ghi mau ma ban truoc tu tao (truy na "(mau)",
+    // vu truy bat mau va 5 camera chi gan link cong thong tin). Khong co du lieu that thi de trong.
+    private static int samplesRemoved;
+    private const string SeededCameraSource = "Cổng thông tin giao thông TP.HCM (mở xem trên trang chính thức)";
+
     private static async Task EnsureSamplesAsync(IncidentDbContext dbContext, CancellationToken ct)
     {
-        if (await dbContext.WantedPersons.AnyAsync(ct) || await dbContext.TrafficCameras.AnyAsync(ct)) return;
-        var now = DateTimeOffset.UtcNow;
-        const string sampleNote = "DỮ LIỆU MẪU để trình diễn, không phải người thật. Danh sách truy nã chính thức: ứng dụng VNeID > Thông tin truy nã.";
-        var samples = new[]
-        {
-            new WantedPersonRecord { FullName = "Nguyễn Văn A (mẫu)", Alias = "A Sẹo", BirthYear = 1990, Gender = "Nam", Crime = "Cướp giật tài sản", DangerLevel = "nguy_hiem", Features = "Cao khoảng 1m70, sẹo dài ở má trái, hay đi xe máy tay ga màu đen.", LastKnownArea = "Quận Bình Thạnh, TP.HCM" },
-            new WantedPersonRecord { FullName = "Trần Thị B (mẫu)", Alias = "", BirthYear = 1995, Gender = "Nữ", Crime = "Lừa đảo chiếm đoạt tài sản qua mạng", DangerLevel = "thuong", Features = "Tóc ngắn, đeo kính, giọng miền Tây.", LastKnownArea = "TP. Thủ Đức, TP.HCM" },
-            new WantedPersonRecord { FullName = "Lê Văn C (mẫu)", Alias = "C Đen", BirthYear = 1987, Gender = "Nam", Crime = "Cố ý gây thương tích", DangerLevel = "dac_biet", Features = "Xăm hình rồng ở cánh tay phải, dáng người to, da ngăm.", LastKnownArea = "Quận 1, TP.HCM" },
-        };
-        foreach (var item in samples)
-        {
-            item.Id = Guid.NewGuid();
-            item.IsSample = true;
-            item.IsActive = true;
-            item.SourceNote = sampleNote;
-            item.CreatedAt = item.UpdatedAt = now;
-        }
-        dbContext.WantedPersons.AddRange(samples);
+        if (Volatile.Read(ref samplesRemoved) == 1) return;
+        var sampleWanted = await dbContext.WantedPersons.Where(item => item.IsSample).ToListAsync(ct);
+        var sampleWantedIds = sampleWanted.Select(item => item.Id).ToList();
+        var sampleCases = await dbContext.PursuitCases
+            .Where(item => item.CreatedBy == "Dữ liệu mẫu" || (item.WantedPersonId.HasValue && sampleWantedIds.Contains(item.WantedPersonId.Value)))
+            .ToListAsync(ct);
+        var sampleCaseIds = sampleCases.Select(item => item.Id).ToList();
+        var sightings = await dbContext.PursuitSightings
+            .Where(item => item.ReporterUsername == "sample" || (item.CaseId.HasValue && sampleCaseIds.Contains(item.CaseId.Value)))
+            .ToListAsync(ct);
+        var dispatches = await dbContext.PursuitDispatches.Where(item => sampleCaseIds.Contains(item.CaseId)).ToListAsync(ct);
+        var cameras = await dbContext.TrafficCameras
+            .Where(item => item.Source == SeededCameraSource && item.SnapshotUrl == null).ToListAsync(ct);
 
-        const string portal = "https://giaothong.hochiminhcity.gov.vn/";
-        const string source = "Cổng thông tin giao thông TP.HCM (mở xem trên trang chính thức)";
-        var cameras = new (string Name, double Lat, double Lng)[]
-        {
-            ("Điện Biên Phủ - Đinh Tiên Hoàng", 10.7998, 106.6990),
-            ("Ngã tư Hàng Xanh", 10.8017, 106.7113),
-            ("Cầu Sài Gòn", 10.7983, 106.7247),
-            ("Nguyễn Thị Minh Khai - Hai Bà Trưng", 10.7882, 106.6970),
-            ("Võ Văn Kiệt - Hàm Nghi", 10.7690, 106.7045),
-        };
-        dbContext.TrafficCameras.AddRange(cameras.Select(cam => new TrafficCameraRecord
-        {
-            Id = Guid.NewGuid(), Name = cam.Name, Latitude = cam.Lat, Longitude = cam.Lng,
-            PageUrl = portal, RefreshSeconds = 15, Source = source, IsActive = true, CreatedAt = now,
-        }));
-
-        // Mot vu truy bat mau: doi tuong chay doc Dien Bien Phu ve huong Hang Xanh.
-        var sampleCase = new PursuitCaseRecord
-        {
-            Id = Guid.NewGuid(), Title = "Truy bắt Nguyễn Văn A (mẫu)", WantedPersonId = samples[0].Id,
-            Description = "DỮ LIỆU MẪU: đối tượng đi xe tay ga đen, chạy dọc Điện Biên Phủ về hướng Hàng Xanh.",
-            CreatedBy = "Dữ liệu mẫu", CreatedAt = now.AddMinutes(-12),
-        };
-        dbContext.PursuitCases.Add(sampleCase);
-        var path = new (double Lat, double Lng, double Heading, string Dir, int MinutesAgo)[]
-        {
-            (10.7934, 106.6915, 50, "Hướng Đinh Tiên Hoàng", 10),
-            (10.7972, 106.6960, 48, "Hướng Đinh Tiên Hoàng", 7),
-            (10.7999, 106.6992, 60, "Về phía Hàng Xanh", 4),
-        };
-        foreach (var point in path)
-        {
-            dbContext.PursuitSightings.Add(new PursuitSightingRecord
-            {
-                Id = Guid.NewGuid(), CaseId = sampleCase.Id, WantedPersonId = samples[0].Id,
-                ReporterUsername = "sample", ReporterName = "Dữ liệu mẫu", Latitude = point.Lat, Longitude = point.Lng,
-                HeadingDegrees = point.Heading, Direction = point.Dir, Note = "Tin mẫu để trình diễn.", Mode = "photo",
-                Status = PursuitStatuses.SightingConfirmed, ReviewedBy = "Dữ liệu mẫu",
-                ReviewedAt = now.AddMinutes(-point.MinutesAgo), CreatedAt = now.AddMinutes(-point.MinutesAgo),
-            });
-        }
+        dbContext.PursuitDispatches.RemoveRange(dispatches);
+        dbContext.PursuitSightings.RemoveRange(sightings);
+        dbContext.PursuitCases.RemoveRange(sampleCases);
+        dbContext.WantedPersons.RemoveRange(sampleWanted);
+        dbContext.TrafficCameras.RemoveRange(cameras);
         await dbContext.SaveChangesAsync(ct);
-        await RefreshCaseLastPointAsync(dbContext, sampleCase.Id, ct);
+        Volatile.Write(ref samplesRemoved, 1);
     }
 
     private static int DangerRank(string level) => level switch { "dac_biet" => 3, "nguy_hiem" => 2, _ => 1 };
