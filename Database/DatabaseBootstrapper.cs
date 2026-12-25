@@ -31,6 +31,8 @@ public static class DatabaseBootstrapper
         await EnsureAuditLogSchemaAsync(dbContext);
         if (dbContext.Database.IsSqlServer()) await dbContext.Database.ExecuteSqlRawAsync(IotSchema.SqlServer);
         else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(IotSchema.Postgres);
+        if (dbContext.Database.IsSqlServer()) await dbContext.Database.ExecuteSqlRawAsync(PursuitSchema.SqlServer);
+        else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(PursuitSchema.Postgres);
         if (dbContext.Database.IsSqlServer()) await dbContext.Database.ExecuteSqlRawAsync(StoredUploadSchema.SqlServer);
         else if (dbContext.Database.IsNpgsql()) await dbContext.Database.ExecuteSqlRawAsync(StoredUploadSchema.Postgres);
     }
