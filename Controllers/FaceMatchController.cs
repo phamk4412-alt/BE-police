@@ -158,6 +158,30 @@ public static class FaceMatchController
                 });
             }
 
+            // Cung nguoi gui, cung doi tuong trong 60 giay: khong tao them tin trung lap.
+            var reporter = device is null ? Trim(authService.GetActorSnapshot(context.User).Username, 160) : $"iot:{device.Id:N}";
+            var recentSince = now.AddSeconds(-60);
+            var recent = await dbContext.PursuitSightings.AsNoTracking()
+                .Where(item => item.Mode == "face" && item.WantedPersonId == best.WantedPersonId
+                    && item.ReporterUsername == reporter && item.CreatedAt > recentSince)
+                .OrderByDescending(item => item.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+            if (recent is not null)
+            {
+                await dbContext.SaveChangesAsync(ct);
+                return Results.Ok(new
+                {
+                    status = "match",
+                    faceCount = detected.Faces.Count,
+                    faceSize = $"{face.Width}x{face.Height}",
+                    best,
+                    candidates = ranked.Take(5),
+                    skipped,
+                    sightingId = recent.Id,
+                    message = $"Nghi trùng {best.FullName} ({confidenceText}%). Đã báo Hỗ trợ / Admin lúc nãy, không gửi lặp lại.",
+                });
+            }
+
             // Luu anh lam bang chung va tao tin bao cho Ho tro / Admin xac nhan.
             var fileName = $"{Guid.NewGuid():N}{IncidentPhotoMetadata.GetExtension(image) ?? ".jpg"}";
             var photoUrl = $"/uploads/{fileName}";
@@ -186,7 +210,7 @@ public static class FaceMatchController
                 Id = Guid.NewGuid(),
                 CaseId = activeCase?.Id,
                 WantedPersonId = best.WantedPersonId,
-                ReporterUsername = device is null ? Trim(authService.GetActorSnapshot(context.User).Username, 160) : $"iot:{device.Id:N}",
+                ReporterUsername = reporter,
                 ReporterName = Trim(sourceName, 160),
                 Latitude = lat,
                 Longitude = lng,
