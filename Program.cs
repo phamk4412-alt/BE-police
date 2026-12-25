@@ -43,6 +43,11 @@ app.Use(async (context, next) =>
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
+    if (context.Request.Path.StartsWithSegments("/uploads") && HttpMethods.IsGet(context.Request.Method) &&
+        await PoliceBackend.Services.StoredUploadFiles.TryServeAsync(context, app.Environment))
+    {
+        return;
+    }
     await next();
 });
 app.UseStaticFiles();

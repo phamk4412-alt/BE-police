@@ -22,6 +22,10 @@ public static class IotModule
         api.MapGet("/support/iot-devices", IotController.GetDevicesAsync)
             .RequireAuthorization(policy => policy.RequireRole(AppRoles.Support, AppRoles.Admin));
 
+        api.MapPut("/support/uploads/{fileName}/restore", PoliceBackend.Services.StoredUploadFiles.RestoreMissingAsync)
+            .RequireAuthorization(policy => policy.RequireRole(AppRoles.Support, AppRoles.Admin))
+            .DisableAntiforgery();
+
         api.MapPost("/support/incidents/{id:guid}/call-attempts", IotController.AddCallAttemptAsync)
             .RequireAuthorization(AuthorizationPolicies.SupportOnly);
 

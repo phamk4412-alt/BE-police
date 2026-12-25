@@ -144,6 +144,14 @@ public static class UserController
         {
             if (uploads.Count > 0) Directory.CreateDirectory(uploadRoot);
             foreach (var upload in uploads)
+                dbContext.StoredUploads.Add(new StoredUploadRecord
+                {
+                    FileName = upload.Name,
+                    ContentType = StoredUploadFiles.ContentTypeFor(upload.Name),
+                    Bytes = upload.Bytes,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                });
+            foreach (var upload in uploads)
                 await File.WriteAllBytesAsync(Path.Combine(uploadRoot, upload.Name), upload.Bytes, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
         }

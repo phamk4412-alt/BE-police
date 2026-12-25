@@ -151,6 +151,10 @@ public static class IotController
             for (var index = 0; index < images.Length; index++)
             {
                 var fileName = $"{Guid.NewGuid():N}.jpg";
+                dbContext.StoredUploads.Add(new StoredUploadRecord
+                {
+                    FileName = fileName, ContentType = "image/jpeg", Bytes = images[index], CreatedAt = now,
+                });
                 await File.WriteAllBytesAsync(Path.Combine(uploadRoot, fileName), images[index], cancellationToken);
                 var takenAt = index == 0 && firstLook is not null ? firstLook.CreatedAt : now;
                 photos.Add(new CapturePhoto($"/uploads/{fileName}", takenAt.ToString("O"), "iot_camera",
