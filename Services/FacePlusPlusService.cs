@@ -9,6 +9,10 @@ namespace PoliceBackend.Services;
 public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration configuration, ILogger<FacePlusPlusService> logger)
 {
     private const string DefaultBaseUrl = "https://api-us.faceplusplus.com/facepp/v3";
+    private const string ChinaBaseUrl = "https://api-cn.faceplusplus.com/facepp/v3";
+
+    // Khoa tao o faceplusplus.com.cn chi dung duoc o may chu Trung Quoc: tu thu va nho vung dung duoc.
+    private static string? detectedBaseUrl;
     private const int MaxAttempts = 4;
 
     // face_token cua Face++ chi song 72 gio, nen giu trong bo nho toi da 70 gio.
@@ -29,7 +33,7 @@ public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration co
             var compare = Value("FacePlusPlus:CompareEndpoint");
             if (compare is not null && compare.EndsWith("/compare", StringComparison.OrdinalIgnoreCase))
                 return compare[..^"/compare".Length];
-            return DefaultBaseUrl;
+            return detectedBaseUrl ?? DefaultBaseUrl;
         }
     }
 
@@ -108,7 +112,8 @@ public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration co
         if (key is null || secret is null)
             throw new FacePlusPlusException("not_configured", "Máy chủ chưa có khóa Face++ (FacePlusPlus__ApiKey, FacePlusPlus__ApiSecret).");
 
-        var url = $"{BaseUrl}/{action}";
+        var baseUrl = BaseUrl;
+        var triedOtherRegion = false;
         for (var attempt = 1; ; attempt++)
         {
             // Face++ bao MISSING_ARGUMENTS khi .NET ghi name=api_key (khong ngoac kep) va boundary co ngoac kep,
@@ -126,7 +131,7 @@ public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration co
             System.Net.HttpStatusCode status;
             try
             {
-                using var response = await httpClient.PostAsync(url, content, ct);
+                using var response = await httpClient.PostAsync($"{baseUrl}/{action}", content, ct);
                 status = response.StatusCode;
                 body = await response.Content.ReadAsStringAsync(ct);
             }
@@ -144,7 +149,10 @@ public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration co
             catch (JsonException) { throw new FacePlusPlusException("bad_response", $"Face++ trả về dữ liệu lạ (HTTP {(int)status})."); }
 
             if (!document.RootElement.TryGetProperty("error_message", out var errorElement))
+            {
+                if (triedOtherRegion) detectedBaseUrl = baseUrl;
                 return document;
+            }
 
             var error = errorElement.GetString() ?? "UNKNOWN";
             document.Dispose();
@@ -155,8 +163,16 @@ public sealed class FacePlusPlusService(HttpClient httpClient, IConfiguration co
                 continue;
             }
             logger.LogWarning("Face++ {Action} loi: {Error}", action, error);
+            if (error.Contains("AUTHENTICATION_ERROR", StringComparison.OrdinalIgnoreCase) && !triedOtherRegion
+                && Value("FacePlusPlus:BaseUrl", "FACEPP_BASE_URL", "FacePlusPlus:CompareEndpoint") is null)
+            {
+                triedOtherRegion = true;
+                baseUrl = baseUrl == ChinaBaseUrl ? DefaultBaseUrl : ChinaBaseUrl;
+                logger.LogWarning("Face++ tu choi khoa, thu vung khac: {BaseUrl}", baseUrl);
+                continue;
+            }
             if (error.Contains("AUTHENTICATION_ERROR", StringComparison.OrdinalIgnoreCase))
-                throw new FacePlusPlusException("authentication_failed", "Khóa Face++ sai hoặc khác vùng (máy chủ dùng api-us).");
+                throw new FacePlusPlusException("authentication_failed", "Face++ từ chối khóa (AUTHENTICATION_ERROR) ở cả máy chủ quốc tế và Trung Quốc: kiểm tra FacePlusPlus__ApiKey / FacePlusPlus__ApiSecret trên Render.");
             if (error.Contains("INVALID_FACE_TOKEN", StringComparison.OrdinalIgnoreCase))
                 throw new FacePlusPlusException("invalid_face_token", "Mã khuôn mặt đã hết hạn.");
             if (error.Contains("IMAGE", StringComparison.OrdinalIgnoreCase))
