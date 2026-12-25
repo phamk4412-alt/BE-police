@@ -29,13 +29,14 @@ public static class PursuitController
             var term = Fold(q);
             items = items.Where(item => Fold($"{item.FullName} {item.Alias} {item.Crime} {item.LastKnownArea} {item.Features}").Contains(term)).ToList();
         }
-        return Results.Ok(items.OrderByDescending(item => DangerRank(item.DangerLevel)).ThenByDescending(item => item.UpdatedAt));
+        return Results.Ok(items.OrderByDescending(item => DangerRank(item.DangerLevel)).ThenByDescending(item => item.UpdatedAt).Select(WithSignedPhoto));
     }
 
     public static async Task<IResult> GetAllWantedAsync(IncidentDbContext dbContext, CancellationToken ct)
     {
         await EnsureSamplesAsync(dbContext, ct);
-        return Results.Ok(await dbContext.WantedPersons.AsNoTracking().OrderByDescending(item => item.UpdatedAt).ToListAsync(ct));
+        var items = await dbContext.WantedPersons.AsNoTracking().OrderByDescending(item => item.UpdatedAt).ToListAsync(ct);
+        return Results.Ok(items.Select(WithSignedPhoto));
     }
 
     public static async Task<IResult> CreateWantedAsync(WantedPersonRequest request, IncidentDbContext dbContext, CancellationToken ct)
@@ -45,7 +46,7 @@ public static class PursuitController
         if (error is not null) return Results.BadRequest(new { message = error });
         dbContext.WantedPersons.Add(record);
         await dbContext.SaveChangesAsync(ct);
-        return Results.Ok(record);
+        return Results.Ok(WithSignedPhoto(record));
     }
 
     public static async Task<IResult> UpdateWantedAsync(Guid id, WantedPersonRequest request, IncidentDbContext dbContext, CancellationToken ct)
@@ -55,7 +56,8 @@ public static class PursuitController
         var error = ApplyWanted(record, request);
         if (error is not null) return Results.BadRequest(new { message = error });
         await dbContext.SaveChangesAsync(ct);
-        return Results.Ok(record);
+        FacePlusPlusService.ForgetReference($"{record.Id:N}|");
+        return Results.Ok(WithSignedPhoto(record));
     }
 
     public static async Task<IResult> DeleteWantedAsync(Guid id, IncidentDbContext dbContext, CancellationToken ct)
@@ -64,8 +66,19 @@ public static class PursuitController
         if (record is null) return Results.NotFound(new { message = "Không tìm thấy đối tượng." });
         dbContext.WantedPersons.Remove(record);
         await dbContext.SaveChangesAsync(ct);
+        FacePlusPlusService.ForgetReference($"{record.Id:N}|");
         return Results.NoContent();
     }
+
+    // Anh truy na tai len nam o /uploads (can chu ky de xem); link ngoai giu nguyen.
+    public static WantedPersonRecord WithSignedPhoto(WantedPersonRecord item) => new()
+    {
+        Id = item.Id, FullName = item.FullName, Alias = item.Alias, BirthYear = item.BirthYear, Gender = item.Gender,
+        Crime = item.Crime, DangerLevel = item.DangerLevel, Features = item.Features, LastKnownArea = item.LastKnownArea,
+        PhotoUrl = item.PhotoUrl is null ? null : IncidentPhotoAccess.Sign(item.PhotoUrl),
+        SourceNote = item.SourceNote, IsSample = item.IsSample, IsActive = item.IsActive,
+        CreatedAt = item.CreatedAt, UpdatedAt = item.UpdatedAt,
+    };
 
     private static string? ApplyWanted(WantedPersonRecord record, WantedPersonRequest request)
     {
@@ -74,8 +87,10 @@ public static class PursuitController
         var danger = string.IsNullOrWhiteSpace(request.DangerLevel) ? "thuong" : request.DangerLevel.Trim();
         if (!PursuitStatuses.IsDangerLevel(danger)) return "Mức độ phải là thuong, nguy_hiem hoặc dac_biet.";
         var photo = Clean(request.PhotoUrl, 1000);
-        if (photo.Length > 0 && !photo.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            return "Link ảnh phải bắt đầu bằng https://";
+        // Anh tai len may chu tra ve link co chu ky (?expires=...), chi luu phan duong dan.
+        if (photo.StartsWith("/uploads/", StringComparison.Ordinal)) photo = photo.Split('?')[0];
+        else if (photo.Length > 0 && !photo.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return "Link ảnh phải bắt đầu bằng https:// (hoặc tải ảnh lên).";
         if (request.BirthYear is < 1900 or > 2025) return "Năm sinh không hợp lệ.";
         record.FullName = name;
         record.Alias = Clean(request.Alias, 160);

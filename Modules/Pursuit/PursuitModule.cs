@@ -39,11 +39,23 @@ public static class PursuitModule
         api.MapGet("/police/me/dispatches", PursuitController.GetMyDispatchesAsync).RequireAuthorization(AuthorizationPolicies.PoliceOnly);
         api.MapPatch("/police/me/dispatches/{id:guid}", PursuitController.UpdateMyDispatchAsync).RequireAuthorization(AuthorizationPolicies.PoliceOnly);
 
-        // Admin quan ly danh sach truy na va camera.
-        api.MapGet("/admin/wanted", PursuitController.GetAllWantedAsync).RequireAuthorization(AuthorizationPolicies.AdminOnly);
-        api.MapPost("/admin/wanted", PursuitController.CreateWantedAsync).RequireAuthorization(AuthorizationPolicies.AdminOnly);
-        api.MapPut("/admin/wanted/{id:guid}", PursuitController.UpdateWantedAsync).RequireAuthorization(AuthorizationPolicies.AdminOnly);
-        api.MapDelete("/admin/wanted/{id:guid}", PursuitController.DeleteWantedAsync).RequireAuthorization(AuthorizationPolicies.AdminOnly);
+        // Admin va Ho tro cap nhat danh sach truy na (them, sua, xoa, tai anh khuon mat).
+        // Ho tro goi qua /api/support/wanted, Admin dung ca /api/admin/wanted cu.
+        foreach (var prefix in new[] { "/admin/wanted", "/support/wanted" })
+        {
+            api.MapGet(prefix, PursuitController.GetAllWantedAsync).RequireAuthorization(CoordinatorPolicy);
+            api.MapPost(prefix, PursuitController.CreateWantedAsync).RequireAuthorization(CoordinatorPolicy);
+            api.MapPut(prefix + "/{id:guid}", PursuitController.UpdateWantedAsync).RequireAuthorization(CoordinatorPolicy);
+            api.MapDelete(prefix + "/{id:guid}", PursuitController.DeleteWantedAsync).RequireAuthorization(CoordinatorPolicy);
+            api.MapPost(prefix + "/{id:guid}/photo", FaceMatchController.UploadWantedPhotoAsync)
+                .DisableAntiforgery().RequireAuthorization(CoordinatorPolicy);
+        }
+
+        // Nhan dien khuon mat truy na (Face++): camera IoT (X-Device-Key) hoac Admin / Ho tro gui anh.
+        api.MapPost("/wanted/face-match", FaceMatchController.MatchAsync).DisableAntiforgery().AllowAnonymous();
+        api.MapGet("/wanted/face-match/status", FaceMatchController.GetStatus).RequireAuthorization(CoordinatorPolicy);
+
+        // Admin quan ly camera giao thong.
         api.MapGet("/admin/traffic-cameras", PursuitController.GetAllCamerasAsync).RequireAuthorization(AuthorizationPolicies.AdminOnly);
         api.MapPost("/admin/traffic-cameras", PursuitController.CreateCameraAsync).RequireAuthorization(AuthorizationPolicies.AdminOnly);
         api.MapPut("/admin/traffic-cameras/{id:guid}", PursuitController.UpdateCameraAsync).RequireAuthorization(AuthorizationPolicies.AdminOnly);

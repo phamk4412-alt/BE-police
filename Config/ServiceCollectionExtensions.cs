@@ -213,6 +213,10 @@ public static class ServiceCollectionExtensions
         {
             client.Timeout = TimeSpan.FromSeconds(30);
         });
+        services.AddHttpClient<FacePlusPlusService>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+        });
         var lmStudioSettings = new LmStudioSettings(configuration);
         services.AddSingleton(lmStudioSettings);
         services.AddHttpClient<LmStudioService>(client =>

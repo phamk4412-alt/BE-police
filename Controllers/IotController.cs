@@ -115,7 +115,7 @@ public static class IotController
         return Results.Ok(new { ok = true, device = device.Name, lastSeenAt = device.LastSeenAt });
     }
 
-    private static async Task<(IotDeviceRecord? Device, IResult? Denied)> FindDeviceAsync(
+    internal static async Task<(IotDeviceRecord? Device, IResult? Denied)> FindDeviceAsync(
         HttpContext context,
         IncidentDbContext dbContext,
         CancellationToken cancellationToken)
