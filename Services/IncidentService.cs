@@ -265,12 +265,154 @@ public sealed class IncidentService(IncidentAnalysisService analysisService)
             latestImageUrl);
     }
 
+    /// <summary>
+    /// Chon Cong an gan nhat (#1) dang chia se GPS hop le tai thoi diem tao vu.
+    /// Uu tien nhom dang online trong PoliceOnlineService neu co it nhat 1 nguoi vua online vua co GPS hop le.
+    /// </summary>
+    public static async Task<(Guid? PoliceId, string? Username, string? DisplayName, double? DistanceKm)> SelectPrimaryPoliceAsync(
+        IncidentDbContext dbContext,
+        PolicePresenceService policePresenceService,
+        PoliceOnlineService policeOnlineService,
+        double latitude,
+        double longitude,
+        CancellationToken cancellationToken = default)
+    {
+        var activeLocations = policePresenceService.GetActiveLocations()
+            .Where(item => double.IsFinite(item.Latitude) && double.IsFinite(item.Longitude)
+                && Math.Abs(item.Latitude) <= 90 && Math.Abs(item.Longitude) <= 180
+                && !(item.Latitude == 0 && item.Longitude == 0)
+                && !string.IsNullOrWhiteSpace(item.Username))
+            .ToArray();
+
+        if (activeLocations.Length == 0)
+            return (null, null, null, null);
+
+        var lookupKeys = activeLocations
+            .Select(item => item.Username.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var profiles = (await dbContext.AccountProfiles.AsNoTracking()
+                .Select(a => new { a.Id, a.Email, a.Role, a.DisplayName })
+                .ToListAsync(cancellationToken))
+            .Where(a => string.Equals(a.Role, AppRoles.Police, StringComparison.OrdinalIgnoreCase)
+                && (lookupKeys.Contains(a.Email.Trim()) || lookupKeys.Contains(a.Id.ToString("D"))))
+            .ToList();
+
+        var profileByKey = new Dictionary<string, (Guid Id, string DisplayName)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var profile in profiles)
+        {
+            profileByKey[profile.Email.Trim()] = (profile.Id, profile.DisplayName);
+            profileByKey[profile.Id.ToString("D")] = (profile.Id, profile.DisplayName);
+        }
+
+        var onlineIds = policeOnlineService.GetOnline().Select(o => o.AccountId).ToHashSet();
+
+        var candidates = activeLocations
+            .Select(loc =>
+            {
+                var key = loc.Username.Trim();
+                if (!profileByKey.TryGetValue(key, out var profile)) return null;
+                var distanceKm = GeoLocationUtils.CalculateDistanceKm(latitude, longitude, loc.Latitude, loc.Longitude);
+                return new
+                {
+                    profile.Id,
+                    Username = loc.Username,
+                    DisplayName = string.IsNullOrWhiteSpace(loc.DisplayName) ? profile.DisplayName : loc.DisplayName,
+                    DistanceKm = distanceKm,
+                    IsOnline = onlineIds.Contains(profile.Id),
+                };
+            })
+            .Where(x => x is not null)
+            .Select(x => x!)
+            .ToArray();
+
+        if (candidates.Length == 0)
+            return (null, null, null, null);
+
+        var pool = candidates.Any(c => c.IsOnline)
+            ? candidates.Where(c => c.IsOnline)
+            : candidates;
+
+        var primary = pool
+            .OrderBy(c => c.DistanceKm)
+            .ThenBy(c => c.Id)
+            .First();
+
+        return (primary.Id, primary.Username, primary.DisplayName, Math.Round(primary.DistanceKm, 2));
+    }
+
     public async Task BroadcastCreatedAsync(
         IHubContext<IncidentHub> hubContext,
         IncidentRecord incident,
+        PriorityDispatchRegistration? priorityDispatch = null,
         CancellationToken cancellationToken = default)
     {
-        await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone).SendAsync("IncidentCreated", incident.ToResponse(), cancellationToken);
+        var basePayload = incident.ToResponse();
+        if (priorityDispatch is not null
+            && priorityDispatch.Phase == PriorityDispatchPhases.PrimaryExclusive
+            && priorityDispatch.PrimaryPoliceId is Guid primaryPoliceId)
+        {
+            var primaryPayload = basePayload with
+            {
+                DispatchPhase = priorityDispatch.Phase,
+                IsPriorityForMe = true,
+                PriorityExpiresAt = priorityDispatch.PriorityExpiresAtUtc,
+                DispatchWindowExpiresAt = priorityDispatch.DispatchWindowExpiresAtUtc,
+                ServerNow = priorityDispatch.CreatedAtUtc,
+                DeclinedByMe = false,
+            };
+
+            // 0s..10s: chi day payload cho group ca nhan cua Cong an #1 (khong day vao police-all / incident-staff).
+            await hubContext.Clients.Group(IncidentHub.PoliceGroup(primaryPoliceId))
+                .SendAsync("IncidentCreated", primaryPayload, cancellationToken);
+            await hubContext.Clients.Group(IncidentHub.PoliceGroup(primaryPoliceId))
+                .SendAsync("PriorityDispatchAssigned", new
+                {
+                    incident = primaryPayload,
+                    incidentId = incident.Id,
+                    phase = priorityDispatch.Phase,
+                    isPriorityForMe = true,
+                    distanceKm = priorityDispatch.PrimaryDistanceKm,
+                    priorityExpiresAt = priorityDispatch.PriorityExpiresAtUtc,
+                    dispatchWindowExpiresAt = priorityDispatch.DispatchWindowExpiresAtUtc,
+                    serverNow = priorityDispatch.CreatedAtUtc,
+                }, cancellationToken);
+
+            // Admin, Ho tro va chu bao cao van nhan ngay o giay 0.
+            await hubContext.Clients.Groups(IncidentHub.AdminSupportGroup, "incident-owner:" + incident.ReporterPhone)
+                .SendAsync("IncidentCreated", basePayload, cancellationToken);
+        }
+        else
+        {
+            var broadcastPayload = priorityDispatch is null
+                ? basePayload
+                : basePayload with
+                {
+                    DispatchPhase = priorityDispatch.Phase,
+                    IsPriorityForMe = false,
+                    PriorityExpiresAt = priorityDispatch.PriorityExpiresAtUtc,
+                    DispatchWindowExpiresAt = priorityDispatch.DispatchWindowExpiresAtUtc,
+                    ServerNow = priorityDispatch.CreatedAtUtc,
+                    DeclinedByMe = false,
+                };
+
+            await hubContext.Clients.Groups("incident-staff", "incident-owner:" + incident.ReporterPhone)
+                .SendAsync("IncidentCreated", broadcastPayload, cancellationToken);
+
+            if (priorityDispatch is not null)
+            {
+                await hubContext.Clients.Group(IncidentHub.PoliceAllGroup).SendAsync("PriorityDispatchExpanded", new
+                {
+                    incidentId = incident.Id,
+                    phase = priorityDispatch.Phase,
+                    dispatchWindowExpiresAt = priorityDispatch.DispatchWindowExpiresAtUtc,
+                    serverNow = priorityDispatch.CreatedAtUtc,
+                    reason = "broadcast",
+                }, cancellationToken);
+            }
+        }
+
         await hubContext.Clients.Group("support-reports").SendAsync("SupportReportsChanged", new { incident.Id }, cancellationToken);
         await hubContext.Clients.All.SendAsync("PublicIncidentsChanged", cancellationToken);
     }

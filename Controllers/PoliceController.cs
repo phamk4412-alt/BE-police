@@ -20,6 +20,9 @@ public static class PoliceController
         IncidentService incidentService,
         AuditService auditService,
         AuthService authService,
+        PolicePresenceService policePresenceService,
+        PoliceOnlineService policeOnlineService,
+        IncidentPriorityDispatchService priorityDispatchService,
         IHubContext<IncidentHub> hubContext,
         CancellationToken cancellationToken)
     {
@@ -29,7 +32,8 @@ public static class PoliceController
             .Where(file => string.Equals(file.Name, nameof(CreateIncidentRequest.Images), StringComparison.OrdinalIgnoreCase))
             .ToList();
         return await UserController.CreateIncidentAsync(request, context, environment, dbContext,
-            incidentService, auditService, authService, hubContext, cancellationToken);
+            incidentService, auditService, authService, policePresenceService, policeOnlineService,
+            priorityDispatchService, hubContext, cancellationToken);
     }
 
     public static async Task<IResult> GetIncidentBoardAsync(
@@ -37,6 +41,7 @@ public static class PoliceController
         AuthService authService,
         IncidentDbContext dbContext,
         IncidentService incidentService,
+        IncidentPriorityDispatchService priorityDispatchService,
         string? search,
         string? status,
         string? source,
@@ -55,23 +60,47 @@ public static class PoliceController
             cancellationToken);
 
         // Canh bao camera IoT chi den Canh sat sau khi Ho tro goi xac nhan va chuyen sang.
+        // Trong 0s..10s uu tien (primary_exclusive), an vu viec khoi cac Canh sat khac ngoai #1.
         if (context.User.IsInRole(AppRoles.Police))
-            return Results.Ok(incidents.Where(item => item.Source != IotController.SourcePending).ToArray());
+        {
+            var policeId = authService.GetAccountId(context.User);
+            return Results.Ok(incidents
+                .Where(item => item.Source != IotController.SourcePending
+                    && (!policeId.HasValue || priorityDispatchService.CanPoliceSeeIncident(item.Id, policeId.Value)))
+                .Select(item =>
+                {
+                    if (!policeId.HasValue) return item;
+                    var meta = priorityDispatchService.GetMetadataForPolice(item.Id, policeId.Value);
+                    return meta is null ? item : item with
+                    {
+                        DispatchPhase = meta.DispatchPhase,
+                        IsPriorityForMe = meta.IsPriorityForMe,
+                        PriorityExpiresAt = meta.PriorityExpiresAt,
+                        DispatchWindowExpiresAt = meta.DispatchWindowExpiresAt,
+                        ServerNow = meta.ServerNow,
+                        DeclinedByMe = meta.DeclinedByMe,
+                    };
+                })
+                .ToArray());
+        }
 
         return Results.Ok(incidents);
     }
 
-    // SOS lac dien thoai chua ai nhan, chi tra ve cho Canh sat dang o gan nhat (theo vi tri GPS dang chia se).
+    // SOS lac dien thoai chua ai nhan, tuan thu cua so uu tien 2 tang (0s..10s chi #1, sau 10s hoac #1 tu choi thi mo rong).
     public static async Task<IResult> GetAssignedSosAsync(
         HttpContext context,
         AuthService authService,
         PolicePresenceService policePresenceService,
+        IncidentPriorityDispatchService priorityDispatchService,
         IncidentDbContext dbContext,
         CancellationToken cancellationToken)
     {
         context.Response.Headers.CacheControl = "no-store";
         var me = authService.GetActorSnapshot(context.User).Username;
-        var since = DateTimeOffset.UtcNow - IncidentSources.SosAlertWindow;
+        var policeId = authService.GetAccountId(context.User);
+        var now = DateTimeOffset.UtcNow;
+        var since = now - IncidentSources.SosAlertWindow;
         var pending = (await dbContext.Incidents.AsNoTracking()
                 .Where(item => item.Source == IncidentSources.SosShake
                     && item.Status == IncidentStatuses.MoiTiepNhan
@@ -87,22 +116,55 @@ public static class PoliceController
         var alerts = new List<PoliceSosAlertResponse>();
         foreach (var incident in pending)
         {
-            var response = incident.ToResponse();
+            var meta = policeId.HasValue ? priorityDispatchService.GetMetadataForPolice(incident.Id, policeId.Value) : null;
+            if (policeId.HasValue && !priorityDispatchService.CanPoliceSeeIncident(incident.Id, policeId.Value))
+                continue;
+
+            var baseResponse = incident.ToResponse();
+            var response = meta is null ? baseResponse : baseResponse with
+            {
+                DispatchPhase = meta.DispatchPhase,
+                IsPriorityForMe = meta.IsPriorityForMe,
+                PriorityExpiresAt = meta.PriorityExpiresAt,
+                DispatchWindowExpiresAt = meta.DispatchWindowExpiresAt,
+                ServerNow = meta.ServerNow,
+                DeclinedByMe = meta.DeclinedByMe,
+            };
             var iotCamera = response.SosCamera
                 ?? await IncidentService.FindNearestActiveIotCameraAsync(dbContext, incident.Latitude, incident.Longitude, cancellationToken);
             if (iotCamera is not null && !string.IsNullOrWhiteSpace(iotCamera.LatestImageUrl))
                 iotCamera = iotCamera with { LatestImageUrl = IncidentPhotoAccess.Sign(iotCamera.LatestImageUrl) };
 
+            double? myDistanceKm = mine is null
+                ? null
+                : Math.Round(GeoLocationUtils.CalculateDistanceKm(mine.Latitude, mine.Longitude, incident.Latitude, incident.Longitude), 2);
+
+            if (meta is not null)
+            {
+                var assignment = meta.IsPriorityForMe ? "nearest" : "broadcast";
+                alerts.Add(new(
+                    response,
+                    myDistanceKm,
+                    assignment,
+                    iotCamera,
+                    meta.DispatchPhase,
+                    meta.IsPriorityForMe,
+                    meta.PriorityExpiresAt,
+                    meta.DispatchWindowExpiresAt,
+                    meta.ServerNow,
+                    meta.DeclinedByMe));
+                continue;
+            }
+
             if (officers.Count == 0)
             {
-                alerts.Add(new(response, null, "broadcast", iotCamera));
+                alerts.Add(new(response, null, "broadcast", iotCamera, PriorityDispatchPhases.Expanded, false, null, null, now, false));
                 continue;
             }
             var nearest = officers.MinBy(item => GeoLocationUtils.CalculateDistanceKm(
                 item.Latitude, item.Longitude, incident.Latitude, incident.Longitude));
             if (mine is null || nearest is null || !string.Equals(nearest.Username, me, StringComparison.OrdinalIgnoreCase)) continue;
-            var km = GeoLocationUtils.CalculateDistanceKm(mine.Latitude, mine.Longitude, incident.Latitude, incident.Longitude);
-            alerts.Add(new(response, Math.Round(km, 2), "nearest", iotCamera));
+            alerts.Add(new(response, myDistanceKm, "nearest", iotCamera, PriorityDispatchPhases.PrimaryExclusive, true, null, null, now, false));
         }
         return Results.Ok(alerts);
     }

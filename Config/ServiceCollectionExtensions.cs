@@ -209,6 +209,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IncidentAnalysisService>();
         services.AddSingleton<PolicePresenceService>();
         services.AddSingleton(_ => new PoliceOnlineService(TimeProvider.System));
+        services.AddSingleton(_ => new IncidentPriorityDispatchService(TimeProvider.System));
         services.AddHttpClient<DiditVerificationService>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(30);

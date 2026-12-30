@@ -11,10 +11,26 @@ public sealed class IncidentHub(
     AuthService authService,
     PolicePresenceService policePresenceService) : Hub
 {
+    public const string PoliceAllGroup = "police-all";
+    public const string AdminSupportGroup = "incident-admin-support";
+    public static string PoliceGroup(Guid accountId) => $"police:{accountId:D}";
+
     public override async Task OnConnectedAsync()
     {
         if (Context.User?.IsInRole(AppRoles.Support) == true)
+        {
             await Groups.AddToGroupAsync(Context.ConnectionId, "support-reports");
+            await Groups.AddToGroupAsync(Context.ConnectionId, AdminSupportGroup);
+        }
+        if (Context.User?.IsInRole(AppRoles.Admin) == true)
+            await Groups.AddToGroupAsync(Context.ConnectionId, AdminSupportGroup);
+        if (Context.User?.IsInRole(AppRoles.Police) == true)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, PoliceAllGroup);
+            var accountId = authService.GetAccountId(Context.User);
+            if (accountId.HasValue)
+                await Groups.AddToGroupAsync(Context.ConnectionId, PoliceGroup(accountId.Value));
+        }
         if (Context.User?.IsInRole(AppRoles.User) == true)
             await Groups.AddToGroupAsync(Context.ConnectionId, "incident-owner:" + authService.GetActorSnapshot(Context.User).Username);
         else if (Context.User?.Identity?.IsAuthenticated == true)

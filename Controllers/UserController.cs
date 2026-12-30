@@ -62,6 +62,9 @@ public static class UserController
         IncidentService incidentService,
         AuditService auditService,
         AuthService authService,
+        PolicePresenceService policePresenceService,
+        PoliceOnlineService policeOnlineService,
+        IncidentPriorityDispatchService priorityDispatchService,
         IHubContext<IncidentHub> hubContext,
         CancellationToken cancellationToken)
     {
@@ -173,7 +176,25 @@ public static class UserController
             DeleteUploads();
             throw;
         }
-        await incidentService.BroadcastCreatedAsync(hubContext, incident, cancellationToken);
+        PriorityDispatchRegistration? priorityDispatch = null;
+        if (string.Equals(actor.Role, AppRoles.User, StringComparison.OrdinalIgnoreCase) && incident!.AcceptedPoliceId is null)
+        {
+            var (primaryId, primaryUsername, primaryName, primaryDistance) = await IncidentService.SelectPrimaryPoliceAsync(
+                dbContext,
+                policePresenceService,
+                policeOnlineService,
+                incident.Latitude,
+                incident.Longitude,
+                cancellationToken);
+            priorityDispatch = priorityDispatchService.RegisterCreated(
+                incident.Id,
+                primaryId,
+                primaryUsername,
+                primaryName,
+                primaryDistance);
+        }
+
+        await incidentService.BroadcastCreatedAsync(hubContext, incident!, priorityDispatch, cancellationToken);
 
         var response = new CreateIncidentResult(
             assessment!.ShouldCallEmergency

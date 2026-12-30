@@ -71,12 +71,28 @@ public sealed record SosIotCameraResponse(
     [property: JsonPropertyName("lastSeenAt")] DateTimeOffset? LastSeenAt,
     [property: JsonPropertyName("latestImageUrl")] string? LatestImageUrl = null);
 
-// Assignment: "nearest" = canh sat nay gan nhat; "broadcast" = chua co vi tri canh sat nao nen bao tat ca.
+// Assignment: "nearest" = canh sat nay gan nhat; "broadcast" = chua co vi tri canh sat nao / da mo rong.
 public sealed record PoliceSosAlertResponse(
     IncidentResponse Incident,
     double? DistanceKm,
     string Assignment,
-    SosIotCameraResponse? IotCamera = null);
+    SosIotCameraResponse? IotCamera = null,
+    [property: JsonPropertyName("dispatchPhase")] string? DispatchPhase = null,
+    [property: JsonPropertyName("isPriorityForMe")] bool? IsPriorityForMe = null,
+    [property: JsonPropertyName("priorityExpiresAt")] DateTimeOffset? PriorityExpiresAt = null,
+    [property: JsonPropertyName("dispatchWindowExpiresAt")] DateTimeOffset? DispatchWindowExpiresAt = null,
+    [property: JsonPropertyName("serverNow")] DateTimeOffset? ServerNow = null,
+    [property: JsonPropertyName("declinedByMe")] bool? DeclinedByMe = null);
+
+public sealed record DeclinePriorityResponse(
+    [property: JsonPropertyName("incidentId")] Guid IncidentId,
+    [property: JsonPropertyName("dispatchPhase")] string DispatchPhase,
+    [property: JsonPropertyName("isPriorityForMe")] bool IsPriorityForMe,
+    [property: JsonPropertyName("priorityExpiresAt")] DateTimeOffset? PriorityExpiresAt,
+    [property: JsonPropertyName("dispatchWindowExpiresAt")] DateTimeOffset? DispatchWindowExpiresAt,
+    [property: JsonPropertyName("serverNow")] DateTimeOffset ServerNow,
+    [property: JsonPropertyName("declinedByMe")] bool DeclinedByMe,
+    [property: JsonPropertyName("message")] string Message);
 
 public sealed record CapturePhotoInput(DateTimeOffset? CapturedAt, double? Latitude, double? Longitude);
 public sealed record CapturePhoto(
@@ -115,7 +131,13 @@ public sealed record IncidentResponse(
     string? Address = null,
     IReadOnlyCollection<CapturePhoto>? Photos = null,
     PoliceAcceptanceResponse? PoliceAcceptance = null,
-    SosIotCameraResponse? SosCamera = null);
+    SosIotCameraResponse? SosCamera = null,
+    [property: JsonPropertyName("dispatchPhase")] string? DispatchPhase = null,
+    [property: JsonPropertyName("isPriorityForMe")] bool? IsPriorityForMe = null,
+    [property: JsonPropertyName("priorityExpiresAt")] DateTimeOffset? PriorityExpiresAt = null,
+    [property: JsonPropertyName("dispatchWindowExpiresAt")] DateTimeOffset? DispatchWindowExpiresAt = null,
+    [property: JsonPropertyName("serverNow")] DateTimeOffset? ServerNow = null,
+    [property: JsonPropertyName("declinedByMe")] bool? DeclinedByMe = null);
 
 public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("id")] Guid Id,

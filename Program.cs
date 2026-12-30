@@ -16,6 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPoliceBackend(builder.Configuration, builder.Environment);
 builder.Services.AddOpenApi();
 builder.Services.AddHostedService<PoliceBackend.Services.KeepAwakeService>();
+builder.Services.AddHostedService<PoliceBackend.Services.PriorityDispatchExpansionWorker>();
 
 var app = builder.Build();
 var demoOpenAccess = app.Configuration.GetValue("DemoOpenAccess", true);
