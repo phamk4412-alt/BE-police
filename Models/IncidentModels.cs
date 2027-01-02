@@ -158,7 +158,9 @@ public sealed record SupportIncidentResponse(
     [property: JsonPropertyName("policeAcceptance")] PoliceAcceptanceResponse? PoliceAcceptance = null,
     [property: JsonPropertyName("source")] string? Source = null,
     [property: JsonPropertyName("iot")] IotAlertResponse? Iot = null,
-    [property: JsonPropertyName("sosCamera")] SosIotCameraResponse? SosCamera = null);
+    [property: JsonPropertyName("sosCamera")] SosIotCameraResponse? SosCamera = null,
+    [property: JsonPropertyName("activeDispatchCount")] int ActiveDispatchCount = 0,
+    [property: JsonPropertyName("verificationStatus")] string? VerificationStatus = null);
 
 public sealed record PoliceAcceptanceResponse(Guid PoliceId, string Name, string Username, DateTimeOffset? AcceptedAt, string Status = "accepted");
 

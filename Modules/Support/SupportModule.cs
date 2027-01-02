@@ -16,6 +16,18 @@ public static class SupportModule
         api.MapGet("/support/incidents", SupportController.GetIncidentsAsync)
             .RequireAuthorization(AuthorizationPolicies.SupportOnly);
 
+        api.MapGet("/support/incidents/{id:guid}/dispatch-context", SupportDispatchController.GetDispatchContextAsync)
+            .RequireAuthorization(AuthorizationPolicies.SupportOnly);
+
+        api.MapPost("/support/incidents/{id:guid}/dispatch-orders", SupportDispatchController.CreateDispatchOrderAsync)
+            .RequireAuthorization(AuthorizationPolicies.SupportOnly);
+
+        api.MapPost("/support/incidents/{id:guid}/dispatch-orders/{orderId:guid}/cancel", SupportDispatchController.CancelDispatchOrderAsync)
+            .RequireAuthorization(AuthorizationPolicies.SupportOnly);
+
+        api.MapPut("/support/incidents/{id:guid}/verification", SupportDispatchController.UpdateVerificationAsync)
+            .RequireAuthorization(AuthorizationPolicies.SupportOnly);
+
         api.MapGet("/support/dispatch", SupportController.GetDispatchBoardAsync)
             .RequireAuthorization(AuthorizationPolicies.SupportOnly);
 

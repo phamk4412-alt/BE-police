@@ -13,6 +13,7 @@ public static class SupportController
     public static async Task<IResult> GetIncidentsAsync(
         IncidentDbContext dbContext,
         IncidentService incidentService,
+        SupportDispatchService supportDispatchService,
         string? status,
         CancellationToken cancellationToken)
     {
@@ -21,7 +22,15 @@ public static class SupportController
             status,
             cancellationToken);
 
-        return Results.Ok(incidents);
+        var enriched = incidents
+            .Select(item => item with
+            {
+                ActiveDispatchCount = supportDispatchService.GetActiveOrderCount(item.Id),
+                VerificationStatus = supportDispatchService.GetVerification(item.Id).Status,
+            })
+            .ToArray();
+
+        return Results.Ok(enriched);
     }
 
     public static async Task<IResult> UpdateIncidentStatusAsync(
